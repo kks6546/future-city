@@ -1,0 +1,6 @@
+{
+  "name": "미래 도시 건설단",
+  "description": "새로운 교통수단, 통신수단, 건축 기술을 활용해 미래 도시를 만드는 3D 블록 건설 앱",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

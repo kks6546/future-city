@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>미래 도시 건설단</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fd3ff;
+    font-family: 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; user-select: none; -webkit-user-select: none; }
+  #game { position: fixed; inset: 0; }
+  #game canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  button { font-family: inherit; cursor: pointer; }
+
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%,-50%); pointer-events: none; z-index: 5; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+
+  /* 상태 표시 */
+  #status { position: fixed; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 6; max-width: 60vw; }
+  .chip { background: rgba(255,255,255,.9); border-radius: 999px; padding: 6px 12px; font-size: 16px; color: #233; box-shadow: 0 2px 6px rgba(0,0,0,.2); border: none; }
+  button.chip:hover { background: #fff7c2; }
+
+  /* 왼쪽 도구 막대 */
+  #toolbar { position: fixed; left: 10px; top: 58px; display: flex; flex-direction: column; gap: 6px; z-index: 6; }
+  #toolbar button { width: 118px; text-align: left; background: rgba(255,255,255,.92); border: 3px solid #ffffff00; border-radius: 14px;
+    padding: 6px 10px; font-size: 16px; color: #234; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+  #toolbar button:hover { border-color: #ffcf33; }
+  #toolbar small { color: #8a96a3; }
+
+  /* 미션 */
+  #missions { position: fixed; right: 10px; top: 10px; width: 290px; background: rgba(255,255,255,.93); border-radius: 18px; padding: 12px 14px;
+    z-index: 6; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  #missions.hidden { display: none; }
+  #missions h3 { margin: 0 0 6px; font-size: 20px; color: #1f5fbf; font-weight: normal; display: flex; justify-content: space-between; }
+  #mList { list-style: none; margin: 0; padding: 0; }
+  #mList li { font-size: 15px; padding: 4px 0; border-bottom: 1px dashed #dde; color: #334; display: flex; gap: 6px; align-items: flex-start; }
+  #mList li.done { color: #2b9a48; }
+  #mList li .prog { margin-left: auto; color: #8a96a3; white-space: nowrap; }
+
+  /* 핫바 */
+  #hotbarName { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); color: #fff; font-size: 22px;
+    text-shadow: 0 2px 4px #000, 0 0 2px #000; z-index: 6; pointer-events: none; transition: opacity .4s; white-space: nowrap; }
+  #hotbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px;
+    background: rgba(0,0,0,.45); border-radius: 14px; z-index: 6; }
+  .slot { width: 64px; height: 64px; border-radius: 10px; background: rgba(255,255,255,.22); border: 3px solid rgba(255,255,255,.35);
+    position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .slot img { width: 54px; height: 54px; pointer-events: none; }
+  .slot .num { position: absolute; left: 4px; top: 1px; font-size: 13px; color: #fff; text-shadow: 0 1px 2px #000; }
+  .slot.sel { border-color: #ffd43b; background: rgba(255,230,120,.45); box-shadow: 0 0 12px #ffd43b; }
+
+  #toast { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); background: rgba(30,40,70,.92); color: #fff; padding: 10px 20px;
+    border-radius: 14px; font-size: 20px; z-index: 30; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: 80vw; }
+  #toast.show { opacity: 1; }
+  #pauseHint { position: fixed; left: 50%; top: 50%; transform: translate(-50%, 40px); background: rgba(0,0,0,.6); color: #fff;
+    padding: 10px 18px; border-radius: 12px; font-size: 20px; z-index: 6; display: none; pointer-events: none; }
+
+  /* 모달 */
+  .modal { position: fixed; inset: 0; background: rgba(10,25,60,.55); display: none; align-items: center; justify-content: center; z-index: 20; }
+  .modal.open { display: flex; }
+  .box { background: #fff; border-radius: 24px; padding: 22px 26px; max-width: 92vw; max-height: 90vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.4); color: #223; }
+  .box h2 { margin: 0 0 10px; color: #1f5fbf; font-weight: normal; font-size: 28px; }
+  .big { font-size: 20px; padding: 12px 22px; border-radius: 14px; border: none; color: #fff; background: #2f8bff; margin: 4px; box-shadow: 0 4px 0 #1b5fb8; }
+  .big:active { transform: translateY(3px); box-shadow: 0 1px 0 #1b5fb8; }
+  .big.green { background: #2fbf5b; box-shadow: 0 4px 0 #1e8a3f; }
+  .big.orange { background: #ff9f1c; box-shadow: 0 4px 0 #c9770c; }
+  .big.gray { background: #8a96a3; box-shadow: 0 4px 0 #5e6873; }
+  .big.red { background: #ff5a5f; box-shadow: 0 4px 0 #c43c41; }
+
+  #startModal .box { width: 680px; text-align: center; background: linear-gradient(#ffffff, #eaf6ff); }
+  #startModal h1 { font-size: 44px; margin: 4px 0; color: #1f5fbf; font-weight: normal; }
+  #startModal .story { font-size: 19px; line-height: 1.6; color: #345; }
+  .cats { display: flex; gap: 10px; justify-content: center; margin: 12px 0; flex-wrap: wrap; }
+  .cats div { background: #fff; border-radius: 14px; padding: 8px 12px; box-shadow: 0 2px 6px rgba(0,0,0,.12); font-size: 17px; }
+
+  /* 블록 상자 */
+  #invModal .box { width: 980px; display: flex; flex-direction: column; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button { font-size: 18px; padding: 8px 14px; border-radius: 12px; border: 3px solid #dde6f0; background: #f4f8fc; color: #345; }
+  .tabs button.on { border-color: #2f8bff; background: #e3f0ff; color: #1f5fbf; }
+  .invWrap { display: flex; gap: 14px; min-height: 380px; }
+  #invGrid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; align-content: start; }
+  .item { border: 3px solid #e5ebf2; border-radius: 14px; padding: 6px 4px; text-align: center; background: #fafcff; cursor: pointer; font-size: 14px; color: #345; position: relative; }
+  .item:hover { border-color: #ffcf33; }
+  .item img { width: 64px; height: 64px; display: block; margin: 0 auto 2px; }
+  .item .new { position: absolute; right: 4px; top: 2px; font-size: 13px; }
+  #invInfo { width: 320px; background: #f3f8ff; border-radius: 16px; padding: 14px; font-size: 16px; line-height: 1.55; }
+  #invInfo h3 { margin: 0 0 6px; font-weight: normal; color: #1f5fbf; font-size: 22px; }
+  .sec { background: #fff; border-radius: 12px; padding: 8px 10px; margin-top: 8px; }
+  .sec b { color: #ff7b00; font-weight: normal; }
+
+  /* 발견 카드 */
+  #cardModal .box { width: 560px; text-align: center; background: linear-gradient(#fffbe6, #fff); }
+  #cardModal img { width: 120px; height: 120px; }
+  #cardModal .sec { text-align: left; font-size: 18px; line-height: 1.55; }
+  .quiz { margin-top: 10px; background: #eef7ff; border-radius: 14px; padding: 10px; font-size: 19px; }
+  .quiz .ox { font-size: 30px; width: 90px; }
+  #quizFb { margin-top: 6px; font-size: 18px; min-height: 26px; }
+
+  /* 발표 */
+  #reportModal .box { width: 760px; }
+  #reportModal input, #reportModal textarea { width: 100%; font-family: inherit; font-size: 18px; padding: 8px 10px; border-radius: 10px; border: 2px solid #cdd9e6; }
+  #reportModal textarea { height: 90px; resize: vertical; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+  .stats div { background: #f3f8ff; border-radius: 12px; padding: 8px; text-align: center; font-size: 16px; }
+  .stats b { display: block; font-size: 26px; color: #1f5fbf; font-weight: normal; }
+  #usedList { font-size: 16px; line-height: 1.7; background: #fafcff; border-radius: 12px; padding: 8px 12px; min-height: 40px; }
+  #shotPreview { max-width: 100%; border-radius: 12px; margin-top: 8px; display: none; border: 3px solid #dde6f0; }
+
+  #helpModal .box { width: 620px; font-size: 18px; }
+  #helpModal table { width: 100%; border-collapse: collapse; }
+  #helpModal td { padding: 6px 8px; border-bottom: 1px dashed #dde; }
+  #helpModal td:first-child { color: #1f5fbf; white-space: nowrap; }
+
+  /* 터치 조이스틱 */
+  #touchPad { position: fixed; left: 14px; bottom: 100px; display: none; z-index: 7; }
+  #touchPad button, #touchRight button { width: 62px; height: 62px; font-size: 26px; border-radius: 16px; border: none; background: rgba(255,255,255,.75); margin: 2px; touch-action: none; }
+  #touchRight { position: fixed; right: 14px; bottom: 100px; display: none; flex-direction: column; z-index: 7; }
+
+  .confetti { position: fixed; top: -20px; width: 12px; height: 16px; z-index: 40; pointer-events: none; animation: fall 2.4s linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+
+  @media (max-width: 900px) {
+    #missions { width: 230px; font-size: 13px; }
+    #toolbar button { width: 96px; font-size: 14px; }
+    .slot { width: 50px; height: 50px; } .slot img { width: 42px; height: 42px; }
+  }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="crosshair"></div>
+
+<div id="status">
+  <button class="chip" id="modeChip" title="Q">🧱 놓기 모드</button>
+  <button class="chip" id="flyChip" title="F">🚶 걷기</button>
+  <button class="chip" id="brushChip" title="B">✏️ 1칸씩</button>
+  <div class="chip">📚 도감 <b id="dexCount">0</b>/<span id="dexTotal">0</span></div>
+  <div class="chip">⭐ <b id="starCount">0</b></div>
+</div>
+
+<div id="toolbar">
+  <button id="bInv">📦 블록 상자 <small>E</small></button>
+  <button id="bMis">🎯 미션 <small>M</small></button>
+  <button id="bUndo">↩️ 되돌리기 <small>Z</small></button>
+  <button id="bNight">🌙 밤/낮 <small>N</small></button>
+  <button id="bReport">🏙️ 발표하기 <small>P</small></button>
+  <button id="bSave">💾 저장하기</button>
+  <button id="bHelp">❓ 도움말 <small>H</small></button>
+  <button id="bSound">🔊 소리 켬</button>
+</div>
+
+<div id="missions">
+  <h3><span>🎯 건설 미션</span><span id="mDone">0/0</span></h3>
+  <ul id="mList"></ul>
+</div>
+
+<div id="hotbarName"></div>
+<div id="hotbar"></div>
+<div id="toast"></div>
+<div id="pauseHint">🖱️ 화면을 클릭하면 계속해요</div>
+
+<div id="touchPad">
+  <div style="text-align:center"><button data-k="KeyW">⬆️</button></div>
+  <div><button data-k="KeyA">⬅️</button><button data-k="KeyS">⬇️</button><button data-k="KeyD">➡️</button></div>
+</div>
+<div id="touchRight">
+  <button data-k="Space">⏫</button>
+  <button data-k="ShiftLeft">⏬</button>
+</div>
+
+<!-- 시작 화면 -->
+<div class="modal open" id="startModal">
+  <div class="box">
+    <div style="font-size:54px">🏙️🚁📡</div>
+    <h1>미래 도시 건설단</h1>
+    <p class="story">20XX년, 여러분은 <b>미래 도시 건설단</b>의 대원이에요!<br/>
+      새로운 <b>교통수단</b>, <b>통신수단</b>, <b>건축 기술</b>을 활용해서<br/>
+      사람들이 편리하고 행복하게 사는 미래 도시를 만들어 보세요.</p>
+    <div class="cats">
+      <div>🚀 미래 교통</div><div>📡 미래 통신</div><div>🏗️ 미래 건축</div><div>🧱 기본 블록</div>
+    </div>
+    <p id="loadedNote" style="color:#2b9a48;font-size:17px;display:none">💾 지난번에 만들던 도시를 불러왔어요!</p>
+    <div>
+      <button class="big green" id="startLock">🖱️ 마인크래프트 방식으로 시작</button>
+      <button class="big" id="startDrag">👆 쉬운 방식으로 시작</button>
+    </div>
+    <p style="font-size:15px;color:#678;margin-top:10px">
+      마인크래프트 방식: 마우스로 고개를 돌려요 (Esc로 마우스 풀기)<br/>
+      쉬운 방식: 화면을 끌어서 둘러보고, 클릭한 곳에 블록을 놓아요 (태블릿도 OK)
+    </p>
+    <button class="big gray" id="newCityBtn" style="display:none;font-size:15px;padding:8px 14px">🆕 새 도시로 처음부터 시작</button>
+  </div>
+</div>
+
+<!-- 블록 상자 -->
+<div class="modal" id="invModal">
+  <div class="box">
+    <h2>📦 블록 상자 <span style="font-size:16px;color:#789">— 블록을 누르면 지금 고른 칸에 들어가요</span></h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="invWrap">
+      <div id="invGrid"></div>
+      <div id="invInfo"></div>
+    </div>
+    <div style="text-align:right;margin-top:10px"><button class="big" id="invClose">✅ 다 골랐어요</button></div>
+  </div>
+</div>
+
+<!-- 발견 카드 -->
+<div class="modal" id="cardModal">
+  <div class="box">
+    <div style="font-size:22px;color:#ff7b00">🎉 새로운 미래 기술을 발견했어요!</div>
+    <img id="cardImg" alt="" />
+    <h2 id="cardTitle"></h2>
+    <div class="sec" id="cardWhat"></div>
+    <div class="sec" id="cardLife"></div>
+    <div class="quiz">
+      <div>⭕❌ 퀴즈! <span id="quizQ"></span></div>
+      <button class="big green ox" id="quizO">⭕</button>
+      <button class="big red ox" id="quizX">❌</button>
+      <div id="quizFb"></div>
+    </div>
+    <button class="big orange" id="cardClose" style="margin-top:12px">🏗️ 계속 건설하기</button>
+  </div>
+</div>
+
+<!-- 발표하기 -->
+<div class="modal" id="reportModal">
+  <div class="box">
+    <h2>🏙️ 우리 미래 도시 발표하기</h2>
+    <label>📛 도시 이름</label>
+    <input id="cityName" maxlength="30" placeholder="예) 반짝반짝 하늘 도시" />
+    <div class="stats">
+      <div>🧱 전체 블록<b id="stAll">0</b></div>
+      <div>🚀 미래 교통<b id="stT">0</b></div>
+      <div>📡 미래 통신<b id="stC">0</b></div>
+      <div>🏗️ 미래 건축<b id="stB">0</b></div>
+    </div>
+    <div style="margin:4px 0">✨ 우리 도시에 사용한 미래 기술</div>
+    <div id="usedList"></div>
+    <div style="margin:10px 0 4px">✏️ 우리 도시를 소개해요 <span style="color:#789;font-size:15px">(어떤 교통·통신수단을 만들었나요? 사람들의 생활은 어떻게 바뀔까요?)</span></div>
+    <textarea id="cityIntro" placeholder="우리 도시에는 드론 택시가 있어서 길이 막혀도 하늘로 빠르게 갈 수 있어요..."></textarea>
+    <div style="margin-top:10px">
+      <button class="big orange" id="shotBtn">📸 도시 사진 찍기</button>
+      <button class="big" id="fileSave">📁 파일로 저장</button>
+      <button class="big gray" id="fileLoad">📂 파일 불러오기</button>
+      <input type="file" id="fileInput" accept=".json,application/json" style="display:none" />
+      <button class="big red" id="resetBtn">🆕 처음부터</button>
+    </div>
+    <img id="shotPreview" alt="도시 사진" />
+    <div id="shotTip" style="display:none;color:#789;font-size:15px">사진이 저장되지 않으면 사진 위에서 마우스 오른쪽 버튼 → '이미지를 다른 이름으로 저장'을 눌러요.</div>
+    <div style="text-align:right;margin-top:10px"><button class="big green" id="reportClose">✅ 닫기</button></div>
+  </div>
+</div>
+
+<!-- 도움말 -->
+<div class="modal" id="helpModal">
+  <div class="box">
+    <h2>❓ 조작 방법</h2>
+    <table>
+      <tr><td>W A S D / 방향키</td><td>앞, 왼쪽, 뒤, 오른쪽으로 걷기</td></tr>
+      <tr><td>스페이스바</td><td>점프 (날기 모드에서는 위로 올라가기)</td></tr>
+      <tr><td>F</td><td>날기 켜기/끄기 ✈️ (날 때 Shift = 아래로)</td></tr>
+      <tr><td>마우스 왼쪽 클릭</td><td>지금 모드 실행 (놓기 모드면 블록 놓기)</td></tr>
+      <tr><td>마우스 오른쪽 클릭</td><td>반대로 실행 (놓기 모드면 블록 부수기)</td></tr>
+      <tr><td>Q</td><td>놓기 모드 ↔ 부수기 모드 바꾸기</td></tr>
+      <tr><td>1 ~ 9 / 마우스 휠</td><td>블록 고르기</td></tr>
+      <tr><td>B</td><td>3×3 붓 (한 번에 9칸 놓기/부수기)</td></tr>
+      <tr><td>E</td><td>블록 상자 열기</td></tr>
+      <tr><td>Z</td><td>되돌리기</td></tr>
+      <tr><td>M / N / P</td><td>미션 보기 / 밤·낮 바꾸기 / 발표하기</td></tr>
+      <tr><td>Esc</td><td>마우스 풀기 (버튼을 누를 때)</td></tr>
+    </table>
+    <p style="font-size:16px;color:#567">💡 미래 기술 블록을 처음 놓으면 설명 카드와 ⭕❌ 퀴즈가 나와요. 퀴즈를 맞히면 ⭐을 받아요!</p>
+    <button class="big" id="switchControl">🔄 조작 방식 바꾸기</button>
+    <button class="big green" id="helpClose">✅ 알겠어요</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =========================================================
+   1. 기본 설정
+   ========================================================= */
+const W = 64;          // 땅의 가로·세로 칸 수
+const H = 48;          // 최대 높이
+const SAVE_KEY = 'futureCityBuilders_v1';
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const idx = (x, y, z) => x + z * W + y * W * W;
+const unIdx = (i) => [i % W, Math.floor(i / (W * W)), Math.floor(i / W) % W];
+function makeRng(seed) { let s = (seed * 9301 + 49297) % 233280; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+const hash2 = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
+
+/* =========================================================
+   2. 픽셀 텍스처 만들기 (16×16 마인크래프트 느낌)
+   ========================================================= */
+const TEX = {};
+function toTex(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function makeTexture(name, draw, seed = 7, withGlow = false) {
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const ctx = c.getContext('2d'); let e = null, ectx = null;
+  if (withGlow) { e = document.createElement('canvas'); e.width = e.height = 16; ectx = e.getContext('2d'); ectx.fillStyle = '#000'; ectx.fillRect(0, 0, 16, 16); }
+  draw(ctx, makeRng(seed), ectx);
+  TEX[name] = { canvas: c, map: toTex(c), glow: e ? toTex(e) : null };
+}
+function px(ctx, x, y, rgb, a = 1) { ctx.fillStyle = `rgba(${rgb[0] | 0},${rgb[1] | 0},${rgb[2] | 0},${a})`; ctx.fillRect(x, y, 1, 1); }
+function noise(ctx, r, base, v, a = 1, x0 = 0, y0 = 0, w = 16, h = 16) {
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+    const d = (r() - 0.5) * v; px(ctx, x, y, [clamp(base[0] + d, 0, 255), clamp(base[1] + d, 0, 255), clamp(base[2] + d, 0, 255)], a);
+  }
+}
+// 기본 블록
+makeTexture('grass_top', (c, r) => noise(c, r, [96, 172, 58], 36));
+makeTexture('grass_side', (c, r) => { noise(c, r, [134, 96, 67], 30); noise(c, r, [96, 172, 58], 32, 1, 0, 0, 16, 3); for (let x = 0; x < 16; x++) if (r() < .5) px(c, x, 3, [88, 152, 52]); });
+makeTexture('dirt', (c, r) => noise(c, r, [134, 96, 67], 32));
+makeTexture('stone', (c, r) => { noise(c, r, [130, 130, 130], 28); for (let i = 0; i < 12; i++) px(c, r() * 16 | 0, r() * 16 | 0, [96, 96, 96]); });
+makeTexture('brick', (c, r) => { noise(c, r, [168, 72, 56], 26); for (let y = 0; y < 16; y += 4) { for (let x = 0; x < 16; x++) px(c, x, y + 3, [210, 200, 190]); const off = (y / 4) % 2 ? 4 : 0; for (let x = off; x < 16; x += 8) for (let yy = y; yy < y + 3; yy++) px(c, x, yy, [210, 200, 190]); } });
+makeTexture('planks', (c, r) => { noise(c, r, [186, 142, 88], 22); for (let y = 3; y < 16; y += 4) for (let x = 0; x < 16; x++) px(c, x, y, [132, 96, 56]); });
+makeTexture('log_side', (c, r) => { for (let x = 0; x < 16; x++) { const b = x % 3 === 0 ? 78 : 106; for (let y = 0; y < 16; y++) px(c, x, y, [b + (r() - .5) * 14, b * .72, b * .45]); } });
+makeTexture('log_top', (c, r) => { noise(c, r, [180, 142, 92], 14); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (Math.floor(d) % 3 === 0) px(c, x, y, [140, 104, 62]); if (d > 7) px(c, x, y, [100, 74, 44]); } });
+makeTexture('leaves', (c, r) => { noise(c, r, [64, 140, 46], 56); for (let i = 0; i < 14; i++) px(c, r() * 16 | 0, r() * 16 | 0, [40, 96, 30]); });
+makeTexture('concrete', (c, r) => noise(c, r, [208, 208, 202], 12));
+makeTexture('asphalt', (c, r) => noise(c, r, [64, 64, 70], 18));
+makeTexture('water', (c, r) => { noise(c, r, [52, 122, 228], 22, .72); for (let i = 0; i < 6; i++) { const x = r() * 13 | 0, y = r() * 16 | 0; for (let k = 0; k < 3; k++) px(c, x + k, y, [160, 205, 255], .85); } });
+makeTexture('glass', (c) => { c.fillStyle = 'rgba(210,240,255,0.16)'; c.fillRect(0, 0, 16, 16); for (let i = 0; i < 16; i++) { px(c, i, 0, [235, 248, 255], .95); px(c, i, 15, [235, 248, 255], .95); px(c, 0, i, [235, 248, 255], .95); px(c, 15, i, [235, 248, 255], .95); } for (let k = 0; k < 3; k++) px(c, 3 + k, 3 + k, [255, 255, 255], .85); });
+for (const [n, col] of [['white', [238, 238, 238]], ['yellow', [250, 205, 45]], ['sky', [100, 192, 245]], ['pink', [245, 135, 185]], ['purple', [150, 110, 220]]])
+  makeTexture('c_' + n, (c, r) => { noise(c, r, col, 14); for (let i = 0; i < 16; i++) { px(c, i, 15, col.map(v => v * .82)); px(c, 15, i, col.map(v => v * .82)); } });
+// 미래 블록
+makeTexture('smart_glass', (c, r, e) => { c.fillStyle = 'rgba(70,190,255,0.36)'; c.fillRect(0, 0, 16, 16);
+  for (let i = 0; i < 16; i++) { for (const p of [0, 15]) { px(c, i, p, [170, 232, 255]); px(c, p, i, [170, 232, 255]); px(e, i, p, [40, 120, 160]); px(e, p, i, [40, 120, 160]); } px(c, i, 8, [150, 222, 255], .7); px(c, 8, i, [150, 222, 255], .7); }
+  px(c, 3, 3, [255, 255, 255]); px(c, 4, 4, [255, 255, 255]); px(c, 11, 11, [255, 255, 255], .8); }, 3, true);
+makeTexture('solar_top', (c, r) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { if (x % 5 === 0 || y % 5 === 0) px(c, x, y, [192, 200, 215]); else px(c, x, y, [24 + r() * 14, 46 + r() * 18, 112 + r() * 30]); } for (let y = 1; y < 16; y += 5) for (let x = 1; x < 16; x += 5) px(c, x, y, [110, 150, 220]); });
+makeTexture('solar_side', (c, r) => { noise(c, r, [176, 182, 190], 14); for (let x = 0; x < 16; x++) { px(c, x, 0, [60, 70, 90]); px(c, x, 1, [40, 60, 120]); } });
+makeTexture('green_wall', (c, r) => { noise(c, r, [70, 150, 60], 60); const fl = [[255, 120, 170], [255, 220, 60], [255, 255, 255], [190, 130, 255]]; for (let i = 0; i < 10; i++) px(c, r() * 16 | 0, r() * 16 | 0, fl[r() * 4 | 0]); });
+makeTexture('print3d', (c, r) => { for (let y = 0; y < 16; y++) { const base = y % 2 ? [204, 186, 150] : [228, 212, 178]; for (let x = 0; x < 16; x++) px(c, x, y, base.map(v => v + (r() - .5) * 10)); } });
+makeTexture('quake', (c, r) => { noise(c, r, [118, 130, 148], 14); for (let i = 0; i < 16; i++) { px(c, i, i, [240, 128, 40]); px(c, 15 - i, i, [240, 128, 40]); if (i < 15) { px(c, i + 1, i, [210, 100, 30]); px(c, 14 - i, i, [210, 100, 30]); } px(c, i, 0, [70, 78, 92]); px(c, i, 15, [70, 78, 92]); px(c, 0, i, [70, 78, 92]); px(c, 15, i, [70, 78, 92]); } });
+makeTexture('farm_top', (c, r) => { noise(c, r, [110, 74, 44], 24); for (let y = 3; y < 16; y += 5) for (let x = 1; x < 16; x += 3) { px(c, x, y, [90, 200, 70]); px(c, x - 1, y - 1, [110, 220, 80]); px(c, x + 1, y - 1, [110, 220, 80]); px(c, x, y - 1, [70, 170, 55]); } });
+makeTexture('farm_side', (c, r) => { noise(c, r, [186, 142, 88], 20); noise(c, r, [110, 74, 44], 20, 1, 0, 0, 16, 4); for (let x = 0; x < 16; x++) px(c, x, 4, [120, 88, 50]); for (let x = 2; x < 16; x += 4) px(c, x, 0, [100, 210, 80]); });
+makeTexture('led', (c, r, e) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)); const col = d > 6.5 ? [60, 200, 255] : d > 5 ? [150, 235, 255] : [235, 255, 255]; px(c, x, y, col); px(e, x, y, col); } }, 4, true);
+makeTexture('smart_road_top', (c, r, e) => { noise(c, r, [58, 60, 70], 16); for (let y = 0; y < 16; y++) { for (const x of [1, 14]) { px(c, x, y, [60, 235, 255]); px(e, x, y, [60, 235, 255]); } if (y % 8 < 5) for (const x of [7, 8]) { px(c, x, y, [255, 220, 60]); px(e, x, y, [180, 150, 30]); } } }, 5, true);
+makeTexture('smart_road_side', (c, r, e) => { noise(c, r, [58, 60, 70], 16); for (let x = 0; x < 16; x++) { px(c, x, 1, [60, 235, 255]); px(e, x, 1, [40, 160, 180]); } }, 6, true);
+makeTexture('server', (c, r, e) => { noise(c, r, [36, 40, 50], 8); for (const y of [1, 5, 9, 13]) { for (let x = 1; x < 15; x++) { px(c, x, y, [22, 24, 30]); px(c, x, y + 2, [55, 60, 72]); } for (let k = 0; k < 3; k++) { const x = 2 + (r() * 11 | 0); const col = r() < .5 ? [60, 255, 120] : [80, 180, 255]; px(c, x, y + 1, col); px(e, x, y + 1, col); } } }, 9, true);
+
+/* =========================================================
+   3. 재료(머티리얼) 도우미
+   ========================================================= */
+const glowMats = [];   // 밤에 더 밝아지는 재료들
+function regGlow(m, day, night) { m.userData.dayI = day; m.userData.nightI = night; glowMats.push(m); }
+const matCache = {};
+function M(color, o = {}) {
+  const k = color + '|' + JSON.stringify(o);
+  if (!o.unique && matCache[k]) return matCache[k];
+  const p = { color };
+  if (o.opacity !== undefined) { p.transparent = true; p.opacity = o.opacity; p.depthWrite = false; }
+  if (o.side) p.side = o.side;
+  let m;
+  if (o.basic) { m = new THREE.MeshBasicMaterial(p); if (o.add) m.blending = THREE.AdditiveBlending; }
+  else {
+    if (o.emissive !== undefined) { p.emissive = new THREE.Color(o.emissive); p.emissiveIntensity = o.ei ?? 1; }
+    m = new THREE.MeshLambertMaterial(p);
+    if (o.emissive !== undefined && !o.unique) regGlow(m, o.ei ?? 1, (o.ei ?? 1) * 1.8 + .3);
+  }
+  if (!o.unique) matCache[k] = m;
+  return m;
+}
+function faceMat(texName, o = {}) {
+  const t = TEX[texName];
+  const p = { map: t.map };
+  if (o.transparent) { p.transparent = true; p.depthWrite = o.depthWrite ?? true; p.alphaTest = 0.02; }
+  if (t.glow) { p.emissive = new THREE.Color(0xffffff); p.emissiveMap = t.glow; p.emissiveIntensity = o.glowDay ?? .6; }
+  const m = new THREE.MeshLambertMaterial(p);
+  if (t.glow) regGlow(m, o.glowDay ?? .6, o.glowNight ?? 1.6);
+  return m;
+}
+const geoCache = {};
+const gBox = (w, h, d) => geoCache[`b${w},${h},${d}`] ||= new THREE.BoxGeometry(w, h, d);
+const gCyl = (rt, rb, h, s = 14, open = false) => geoCache[`c${rt},${rb},${h},${s},${open}`] ||= new THREE.CylinderGeometry(rt, rb, h, s, 1, open);
+const gSph = (r, ws = 14, hs = 10) => geoCache[`s${r},${ws},${hs}`] ||= new THREE.SphereGeometry(r, ws, hs);
+function add(parent, geo, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
+const box = (p, w, h, d, mat, x, y, z) => add(p, gBox(w, h, d), mat, x, y, z);
+
+/* =========================================================
+   4. 블록과 미래 기술 목록 (교과 내용)
+   ========================================================= */
+const CATS = [
+  { id: 'transport', name: '🚀 미래 교통' },
+  { id: 'comm', name: '📡 미래 통신' },
+  { id: 'build', name: '🏗️ 미래 건축' },
+  { id: 'basic', name: '🧱 기본 블록' },
+];
+const PLAYER = { pos: new THREE.Vector3(32.5, 1, 46.5), vy: 0, yaw: 0, pitch: -0.15, onGround: false, fly: false };
+let NIGHT = false;
+
+const ITEMS = [
+  /* ---------- 기본 블록 ---------- */
+  { id: 'grass', name: '잔디', cat: 'basic', faces: { top: 'grass_top', side: 'grass_side', bottom: 'dirt' } },
+  { id: 'dirt', name: '흙', cat: 'basic' },
+  { id: 'stone', name: '돌', cat: 'basic' },
+  { id: 'brick', name: '벽돌', cat: 'basic' },
+  { id: 'planks', name: '나무판자', cat: 'basic' },
+  { id: 'log', name: '통나무', cat: 'basic', faces: { top: 'log_top', side: 'log_side', bottom: 'log_top' } },
+  { id: 'leaves', name: '나뭇잎', cat: 'basic' },
+  { id: 'concrete', name: '콘크리트', cat: 'basic' },
+  { id: 'asphalt', name: '도로', cat: 'basic' },
+  { id: 'water', name: '물', cat: 'basic', transparent: true, solid: false },
+  { id: 'glass', name: '유리', cat: 'basic', transparent: true },
+  { id: 'c_white', name: '하얀 블록', cat: 'basic' },
+  { id: 'c_yellow', name: '노란 블록', cat: 'basic' },
+  { id: 'c_sky', name: '하늘색 블록', cat: 'basic' },
+  { id: 'c_pink', name: '분홍 블록', cat: 'basic' },
+  { id: 'c_purple', name: '보라 블록', cat: 'basic' },
+
+  /* ---------- 미래 교통 ---------- */
+  { id: 'hyperloop', name: '하이퍼튜브', cat: 'transport', model: 'hyperloop', h: 1, axis: true,
+    what: '공기를 거의 뺀 튜브 속을 캡슐 열차가 아주 빠르게 달리는 교통수단이에요. 공기의 방해가 적어서 비행기만큼 빨리 달릴 수 있어요.',
+    life: '멀리 떨어진 도시도 아주 짧은 시간에 갈 수 있게 될 거예요. 지금 여러 나라에서 연구하고 시험하고 있어요. 튜브를 길게 이어 보세요!',
+    q: '하이퍼튜브는 공기를 거의 뺀 튜브 속을 달려서 아주 빨라요.', a: true, ex: '공기의 방해(저항)가 적어서 아주 빠르게 달릴 수 있어요.' },
+  { id: 'maglev', name: '자기부상열차 레일', cat: 'transport', model: 'maglev', h: 0.3, axis: true,
+    what: '자석의 힘으로 레일 위에 살짝 떠서 달리는 열차예요. 바퀴가 레일에 닿지 않아요.',
+    life: '바퀴와 레일이 부딪히지 않아서 소음과 흔들림이 적고, 조용하고 편안하게 이동할 수 있어요. 레일을 한 줄로 길게 이어 보세요!',
+    q: '자기부상열차는 바퀴가 레일에 꼭 붙어서 달려요.', a: false, ex: '자석의 힘으로 레일 위에 떠서 달려요.' },
+  { id: 'smart_road', name: '스마트 도로', cat: 'transport', faces: { top: 'smart_road_top', side: 'smart_road_side', bottom: 'smart_road_side' },
+    what: '센서와 통신 장치가 들어 있어서 자동차, 신호등과 정보를 주고받는 똑똑한 도로예요.',
+    life: '사고가 난 곳이나 막히는 길을 미리 알려 주어서 더 안전하고 빠르게 다닐 수 있어요.',
+    q: '스마트 도로는 자동차와 정보를 주고받을 수 있어요.', a: true, ex: '센서와 통신 장치로 자동차, 신호등과 정보를 주고받아요.' },
+  { id: 'drone_taxi', name: '드론 택시', cat: 'transport', model: 'drone_taxi', h: 1,
+    what: '사람을 태우고 하늘을 나는 큰 드론이에요. 도시의 하늘길을 이용하는 \'도심 항공 교통(UAM)\'의 하나예요.',
+    life: '도로가 막혀도 하늘길로 빠르게 이동할 수 있어요. 드론 택시가 내릴 버티포트도 함께 만들어 보세요!',
+    q: '드론 택시는 땅 위의 도로로만 다녀요.', a: false, ex: '드론 택시는 하늘길을 날아서 이동해요.' },
+  { id: 'vertiport', name: '버티포트(드론 택시 정류장)', cat: 'transport', model: 'vertiport', h: 0.2,
+    what: '드론 택시가 수직으로 뜨고 내리는 정류장이에요. 건물 옥상에도 만들 수 있어요.',
+    life: '버스 정류장처럼 가까운 곳에서 드론 택시를 탈 수 있게 될 거예요.',
+    q: '버티포트는 드론 택시가 뜨고 내리는 곳이에요.', a: true, ex: '버티포트는 드론 택시 같은 비행체가 수직으로 뜨고 내리는 곳이에요.' },
+  { id: 'auto_car', name: '자율주행 자동차', cat: 'transport', model: 'auto_car', h: 0.6,
+    what: '사람이 운전하지 않아도 센서와 인공지능(AI)이 주변을 살피며 스스로 운전하는 자동차예요. 지붕 위에서 빙글빙글 도는 것이 센서예요.',
+    life: '운전하기 어려운 어르신이나 장애인도 편리하게 이동할 수 있어요. 차 안에서 책을 읽거나 쉴 수도 있어요.',
+    q: '자율주행 자동차는 센서로 주변을 살피며 스스로 운전해요.', a: true, ex: '센서와 인공지능으로 길과 사람, 다른 차를 살펴요.' },
+  { id: 'ev_charger', name: '전기차 충전소', cat: 'transport', model: 'ev_charger', h: 1,
+    what: '휘발유 대신 전기로 움직이는 자동차에 전기를 채워 주는 곳이에요.',
+    life: '매연이 적은 전기차가 많아지면 도시의 공기가 더 깨끗해져요.',
+    q: '전기 자동차는 휘발유를 넣어야 달릴 수 있어요.', a: false, ex: '전기 자동차는 충전소에서 전기를 채워서 달려요.' },
+  { id: 'delivery_robot', name: '배달 로봇', cat: 'transport', model: 'delivery_robot', h: 0.5,
+    what: '물건을 싣고 스스로 길을 찾아가서 배달해 주는 로봇이에요.',
+    life: '택배나 음식을 더 빠르고 편리하게 받을 수 있어요.',
+    q: '배달 로봇은 스스로 길을 찾아 물건을 배달할 수 있어요.', a: true, ex: '센서와 지도로 길을 찾아 물건을 배달해요.' },
+
+  /* ---------- 미래 통신 ---------- */
+  { id: 'tower6g', name: '6G 기지국', cat: 'comm', model: 'tower6g', h: 1,
+    what: '휴대 전화와 여러 기계가 서로 연결되도록 전파를 보내는 시설이에요. 6G는 지금의 5G보다 더 빠른 미래의 통신 기술이에요.',
+    life: '아주 많은 정보를 눈 깜짝할 사이에 주고받아서, 멀리 있는 사람과도 실감 나게 소통할 수 있어요.',
+    q: '6G는 5G보다 더 빠른 미래의 통신 기술이에요.', a: true, ex: '6G는 5G 다음 세대의 더 빠른 통신 기술이에요.' },
+  { id: 'sat_dish', name: '위성 인터넷 안테나', cat: 'comm', model: 'sat_dish', h: 1,
+    what: '하늘 높이 떠 있는 인공위성과 신호를 주고받는 안테나예요.',
+    life: '산골, 섬, 바다 위처럼 인터넷이 잘 안 되던 곳에서도 인터넷을 쓸 수 있어요.',
+    q: '위성 인터넷은 바다 한가운데에서는 절대 쓸 수 없어요.', a: false, ex: '하늘의 인공위성과 통신하기 때문에 바다 위에서도 쓸 수 있어요.' },
+  { id: 'holo_booth', name: '홀로그램 통화 부스', cat: 'comm', model: 'holo_booth', h: 0.13,
+    what: '멀리 있는 사람의 모습이 눈앞에 입체(3D)로 나타나는 영상 통화 장치예요.',
+    life: '멀리 사는 가족이나 친구와 바로 옆에 있는 것처럼 이야기할 수 있어요.',
+    q: '홀로그램 통화를 하면 상대방이 입체적인 모습으로 보여요.', a: true, ex: '홀로그램은 빛으로 입체적인 모습을 만들어 보여 줘요.' },
+  { id: 'smart_lamp', name: '스마트 가로등', cat: 'comm', model: 'smart_lamp', h: 1,
+    what: '센서가 달려 있어서 사람이 다가오면 밝아지고, 정보를 주고받는 가로등이에요. 이렇게 물건이 인터넷으로 연결되는 것을 \'사물 인터넷(IoT)\'이라고 해요.',
+    life: '필요할 때만 밝게 켜져서 전기를 아끼고, 밤길이 더 안전해져요. 밤 모드에서 가로등 가까이 가 보세요!',
+    q: '스마트 가로등은 사람이 다가오는 것을 알아챌 수 있어요.', a: true, ex: '센서가 사람의 움직임을 알아채요.' },
+  { id: 'data_center', name: '데이터 센터', cat: 'comm',
+    faces: { all: 'server' },
+    what: '사진, 영상, 정보를 저장하고 처리하는 컴퓨터(서버)가 가득 모여 있는 건물이에요.',
+    life: '인공지능, 온라인 수업, 영상 통화 같은 서비스가 데이터 센터 덕분에 움직여요.',
+    q: '데이터 센터에는 컴퓨터(서버)가 많이 모여 있어요.', a: true, ex: '수많은 서버가 정보를 저장하고 처리해요.' },
+  { id: 'ai_robot', name: 'AI 안내 로봇', cat: 'comm', model: 'ai_robot', h: 1,
+    what: '인공지능으로 사람의 말을 알아듣고 대답하거나 길을 안내해 주는 로봇이에요.',
+    life: '공항이나 도서관에서 궁금한 것을 물어보면 친절하게 알려 줄 수 있어요. 로봇이 여러분을 쳐다보는지 살펴보세요!',
+    q: 'AI 로봇은 사람의 말을 알아듣고 대답할 수 있어요.', a: true, ex: '인공지능 덕분에 말을 알아듣고 대답할 수 있어요.' },
+
+  /* ---------- 미래 건축 ---------- */
+  { id: 'smart_glass', name: '스마트 유리', cat: 'build', transparent: true,
+    what: '버튼을 누르거나 햇빛의 양에 따라 투명해지거나 어두워지는 똑똑한 유리예요.',
+    life: '커튼 없이도 햇빛을 조절해서 냉방과 난방에 쓰는 에너지를 아낄 수 있어요.',
+    q: '스마트 유리는 햇빛의 양을 조절할 수 있어요.', a: true, ex: '유리가 어두워지거나 투명해지면서 햇빛을 조절해요.' },
+  { id: 'solar', name: '태양광 패널', cat: 'build', eco: true, faces: { top: 'solar_top', side: 'solar_side', bottom: 'solar_side' },
+    what: '햇빛을 받아 전기를 만드는 판이에요. 지붕이나 벽에 붙일 수 있어요.',
+    life: '공기를 더럽히지 않는 깨끗한 에너지로 집과 건물에 필요한 전기를 만들 수 있어요.',
+    q: '태양광 패널은 바람으로 전기를 만들어요.', a: false, ex: '태양광 패널은 햇빛으로 전기를 만들어요.' },
+  { id: 'wind_turbine', name: '풍력 발전기', cat: 'build', model: 'wind_turbine', h: 1, eco: true,
+    what: '바람의 힘으로 커다란 날개를 돌려서 전기를 만드는 기계예요.',
+    life: '바람이 많이 부는 바닷가나 산에서 깨끗한 전기를 만들 수 있어요.',
+    q: '풍력 발전기는 바람의 힘으로 전기를 만들어요.', a: true, ex: '바람이 날개를 돌리면 그 힘으로 전기를 만들어요.' },
+  { id: 'green_wall', name: '수직 정원', cat: 'build',
+    what: '건물의 벽이나 옥상에 식물을 키우는 기술이에요.',
+    life: '도시의 공기를 맑게 하고, 여름에는 건물을 시원하게 해 줘요.',
+    q: '건물 벽에 식물을 키우면 도시가 더 더워져요.', a: false, ex: '식물은 그늘을 만들고 공기를 맑게 해서 도시를 시원하게 해 줘요.' },
+  { id: 'print3d', name: '3D 프린팅 벽', cat: 'build',
+    what: '커다란 3D 프린터가 콘크리트 같은 재료를 한 층씩 쌓아 올려서 건물을 짓는 기술이에요. 블록의 줄무늬가 쌓아 올린 층이에요.',
+    life: '집을 더 빠르게 짓고, 재료를 아끼고, 신기한 모양의 건물도 만들 수 있어요.',
+    q: '3D 프린터로 집을 지을 때는 재료를 한 층씩 쌓아 올려요.', a: true, ex: '재료를 층층이 쌓아서 벽과 건물을 만들어요.' },
+  { id: 'quake', name: '내진 기둥', cat: 'build',
+    what: '지진이 일어나도 건물이 잘 무너지지 않도록 흔들림을 버텨 주는 튼튼한 구조예요.',
+    life: '지진이 나도 사람들이 더 안전하게 지낼 수 있어요. 높은 건물을 지을 때 꼭 필요해요.',
+    q: '내진 설계는 지진이 났을 때 건물이 잘 무너지지 않게 해 줘요.', a: true, ex: '흔들림을 버티거나 줄여서 건물을 지켜 줘요.' },
+  { id: 'rooftop_farm', name: '옥상 스마트팜', cat: 'build', faces: { top: 'farm_top', side: 'farm_side', bottom: 'farm_side' },
+    what: '건물 옥상이나 실내에서 센서와 컴퓨터로 온도, 물, 빛을 알맞게 맞추며 채소를 키우는 농장이에요.',
+    life: '도시에서도 신선한 채소를 가까운 곳에서 얻을 수 있어요.',
+    q: '스마트팜은 컴퓨터로 온도와 물을 알맞게 조절할 수 있어요.', a: true, ex: '센서와 컴퓨터가 식물이 잘 자라도록 환경을 맞춰 줘요.' },
+  { id: 'led', name: 'LED 절약 조명', cat: 'build',
+    what: '적은 전기로 밝은 빛을 내는 조명이에요.',
+    life: '전기를 아끼고 오래 쓸 수 있어요. 밤 모드에서 더 멋지게 빛나요!',
+    q: 'LED 조명은 전기를 아주 많이 쓰는 조명이에요.', a: false, ex: 'LED 조명은 적은 전기로도 밝은 빛을 내요.' },
+];
+const ITEM = Object.fromEntries(ITEMS.map(it => [it.id, it]));
+const FUTURE = ITEMS.filter(it => it.cat !== 'basic');
+
+/* =========================================================
+   5. Three.js 장면 만들기
+   ========================================================= */
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+$('game').appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+const DAY_SKY = new THREE.Color(0x8fd3ff), NIGHT_SKY = new THREE.Color(0x0b1236);
+scene.background = DAY_SKY.clone();
+scene.fog = new THREE.Fog(DAY_SKY.clone(), 40, 120);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 400);
+camera.rotation.order = 'YXZ';
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0x7a8a6a, 2.0); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.4); sun.position.set(30, 60, 20); scene.add(sun);
+
+// 바닥 아래 기반암 (부술 수 없는 바닥)
+const bedTex = TEX.stone.map.clone(); bedTex.wrapS = bedTex.wrapT = THREE.RepeatWrapping; bedTex.repeat.set(W, W); bedTex.needsUpdate = true;
+const bedrock = new THREE.Mesh(new THREE.PlaneGeometry(W, W), new THREE.MeshLambertMaterial({ map: bedTex, color: 0x777777 }));
+bedrock.rotation.x = -Math.PI / 2; bedrock.position.set(W / 2, 0, W / 2); scene.add(bedrock);
+// 도시 바깥 넓은 들판
+const outer = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshLambertMaterial({ color: 0x6cae4a }));
+outer.rotation.x = -Math.PI / 2; outer.position.set(W / 2, 0.9, W / 2); scene.add(outer);
+// 들판이 도시 땅을 가리지 않도록 가운데를 덮지 않는 테두리로 만들기
+outer.geometry = (() => { const s = new THREE.Shape(); s.moveTo(-300, -300); s.lineTo(300, -300); s.lineTo(300, 300); s.lineTo(-300, 300); s.lineTo(-300, -300);
+  const hole = new THREE.Path(); hole.moveTo(-W / 2, -W / 2); hole.lineTo(-W / 2, W / 2); hole.lineTo(W / 2, W / 2); hole.lineTo(W / 2, -W / 2); hole.lineTo(-W / 2, -W / 2); s.holes.push(hole); return new THREE.ShapeGeometry(s); })();
+
+// 구름
+const clouds = [];
+{ const cm = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: .92 }); const r = makeRng(42);
+  for (let i = 0; i < 14; i++) { const g = new THREE.Group(); for (let k = 0; k < 3; k++) box(g, 4 + r() * 6, 1.2, 3 + r() * 4, cm, r() * 4, 0, r() * 3);
+    g.position.set(r() * 160 - 50, 52 + r() * 8, r() * 160 - 50); scene.add(g); clouds.push(g); } }
+// 별
+const stars = (() => { const n = 700, p = new Float32Array(n * 3); const r = makeRng(9);
+  for (let i = 0; i < n; i++) { const th = r() * Math.PI * 2, ph = r() * Math.PI * .45; p[i * 3] = W / 2 + Math.cos(th) * Math.sin(ph) * 200; p[i * 3 + 1] = Math.cos(ph) * 200; p[i * 3 + 2] = W / 2 + Math.sin(th) * Math.sin(ph) * 200; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const s = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, fog: false })); s.visible = false; scene.add(s); return s; })();
+
+// 겨냥 표시 상자
+const highlight = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.01, 1.01, 1.01)), new THREE.LineBasicMaterial({ color: 0x000000 }));
+highlight.visible = false; scene.add(highlight);
+const ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .18, depthWrite: false }));
+ghost.visible = false; scene.add(ghost);
+
+/* 블록 재료 만들기 (+X, -X, +Y, -Y, +Z, -Z 순서) */
+for (const it of ITEMS) {
+  if (it.model) continue;
+  const f = it.faces || { all: it.id };
+  const opt = { transparent: !!it.transparent, depthWrite: it.id !== 'water' };
+  if (f.all) { const m = faceMat(f.all, opt); it.materials = [m, m, m, m, m, m]; }
+  else { const s = faceMat(f.side, opt), t = faceMat(f.top, opt), b = faceMat(f.bottom, opt); it.materials = [s, s, t, b, s, s]; }
+}
+
+/* =========================================================
+   6. 움직이는 미래 기술 모형 만들기
+   ========================================================= */
+const WHITE = () => M(0xf2f4f8), DARK = () => M(0x3b4252), GREY = () => M(0xa9b0ba), CONC = () => M(0xc9ccd2);
+const MODELS = {
+  drone_taxi(o) {
+    const g = new THREE.Group(), d = new THREE.Group(); g.add(d);
+    const body = add(d, gSph(0.22), WHITE()); body.scale.set(1, .75, 1.35);
+    const win = add(d, gSph(0.15), M(0x55ccff, { opacity: .8 }), 0, .06, .17); win.scale.set(1, .7, 1);
+    box(d, .46, .05, .5, M(0x2a7fff, { emissive: 0x2a7fff, ei: .4 }), 0, -.03, 0);
+    const blades = [];
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      box(d, .05, .04, .5, DARK(), sx * .18, .08, sz * .18).rotation.y = Math.atan2(sx, sz);
+      add(d, gCyl(.16, .16, .01, 16), M(0xdddddd, { opacity: .35 }), sx * .36, .13, sz * .36);
+      const b = box(d, .34, .015, .045, DARK(), sx * .36, .135, sz * .36); blades.push(b);
+    }
+    box(d, .03, .03, .5, DARK(), .14, -.22, 0); box(d, .03, .03, .5, DARK(), -.14, -.22, 0);
+    add(d, gSph(.035, 8, 6), M(0xff3344, { emissive: 0xff3344, ei: 1 }), 0, 0, -.3);
+    const ph = hash2(o.x, o.z) * 10;
+    g.userData.update = (t) => { d.position.y = .55 + Math.sin(t * 2 + ph) * .08; d.rotation.y = Math.sin(t * .5 + ph) * .2; blades.forEach((b, i) => b.rotation.y = t * 30 + i); };
+    return g;
+  },
+  vertiport() {
+    const g = new THREE.Group();
+    box(g, 1, .2, 1, M(0x4a505c), 0, .1, 0);
+    const ring = add(g, new THREE.TorusGeometry(.37, .025, 6, 28), WHITE(), 0, .205, 0); ring.rotation.x = Math.PI / 2;
+    const Y = M(0xffd43b); box(g, .07, .02, .36, Y, -.11, .21, 0); box(g, .07, .02, .36, Y, .11, .21, 0); box(g, .22, .02, .07, Y, 0, .21, 0);
+    const lights = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => box(g, .07, .05, .07, M(0x44ff88, { emissive: 0x44ff88, ei: 1 }), a * .44, .225, b * .44));
+    g.userData.update = (t) => { const on = Math.floor(t * 2) % 2 === 0; lights.forEach(l => l.visible = on); };
+    return g;
+  },
+  auto_car(o) {
+    const g = new THREE.Group();
+    const cols = [0xff5a5f, 0x3fa7ff, 0xffd23f, 0x7bd389, 0xffffff, 0xb388ff];
+    const col = cols[Math.floor(hash2(o.x, o.z) * cols.length)];
+    box(g, .52, .22, .88, M(col), 0, .21, 0);
+    box(g, .46, .2, .46, M(0x9fe0ff, { opacity: .85 }), 0, .42, -.04);
+    box(g, .47, .03, .47, M(col), 0, .535, -.04);
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) add(g, gCyl(.1, .1, .08, 12), M(0x222222), sx * .26, .1, sz * .28).rotation.z = Math.PI / 2;
+    for (const sx of [1, -1]) { box(g, .1, .06, .02, M(0xffffcc, { emissive: 0xffffaa, ei: .8 }), sx * .16, .25, .445); box(g, .1, .05, .02, M(0xff4444, { emissive: 0xff2222, ei: .6 }), sx * .16, .25, -.445); }
+    const lidar = new THREE.Group(); lidar.position.set(0, .58, -.04); g.add(lidar);
+    add(lidar, gCyl(.06, .07, .07, 12), DARK());
+    box(lidar, .02, .03, .14, M(0x40e0ff, { emissive: 0x40e0ff, ei: 1 }), 0, 0, .05);
+    g.userData.update = (t) => { lidar.rotation.y = t * 6; };
+    return g;
+  },
+  ev_charger() {
+    const g = new THREE.Group();
+    box(g, .5, .06, .4, GREY(), 0, .03, 0);
+    box(g, .3, .95, .22, WHITE(), 0, .5, 0);
+    box(g, .31, .06, .23, M(0x2fbf5b), 0, .92, 0);
+    box(g, .22, .18, .01, M(0x0e2a1a), 0, .72, .115);
+    const bar = box(g, .18, .04, .012, M(0x33ff99, { emissive: 0x33ff99, ei: 1 }), 0, .69, .118);
+    box(g, .04, .1, .012, M(0xffe14d, { emissive: 0xffd000, ei: .6 }), 0, .78, .118).rotation.z = .5;
+    const cable = add(g, new THREE.TorusGeometry(.14, .02, 6, 16, Math.PI), M(0x222222), .16, .42, 0); cable.rotation.y = Math.PI / 2; cable.rotation.x = Math.PI;
+    box(g, .06, .1, .06, DARK(), .16, .3, .14);
+    g.userData.update = (t) => { const s = .1 + (t * .25 % 1) * .9; bar.scale.x = s; bar.position.x = -.09 + .09 * s; };
+    return g;
+  },
+  delivery_robot(o) {
+    const g = new THREE.Group(), r = new THREE.Group(); g.add(r);
+    box(r, .36, .26, .46, WHITE(), 0, .25, 0);
+    box(r, .37, .05, .47, M(0x2a7fff), 0, .33, 0);
+    for (const sx of [1, -1]) box(r, .06, .05, .01, M(0x40e0ff, { emissive: 0x40e0ff, ei: 1 }), sx * .08, .27, .235);
+    const wheels = [];
+    for (const sx of [1, -1]) for (const sz of [-.16, 0, .16]) { const w = add(r, gCyl(.07, .07, .05, 10), M(0x222222), sx * .2, .07, sz); w.rotation.z = Math.PI / 2; wheels.push(w); }
+    add(r, gCyl(.008, .008, .45, 6), DARK(), -.14, .6, -.18);
+    box(r, .01, .08, .12, M(0xff7b00), -.14, .78, -.12);
+    const ph = hash2(o.x, o.z) * 6;
+    g.userData.update = (t) => { r.position.z = Math.sin(t * 1.1 + ph) * .22; wheels.forEach(w => w.rotation.x = Math.sin(t * 1.1 + ph) * 3); };
+    return g;
+  },
+  hyperloop(o) {
+    const g = new THREE.Group();
+    box(g, .22, .14, .22, CONC(), 0, .07, 0);
+    box(g, .5, .05, .3, GREY(), 0, .13, 0);
+    const tube = add(g, (geoCache.hyperTube ||= new THREE.CylinderGeometry(.4, .4, 1, 20, 1, true).rotateX(Math.PI / 2)), M(0xbfe8ff, { opacity: .32, side: THREE.DoubleSide }), 0, .55, 0);
+    tube.renderOrder = 2;
+    for (const z of [-.47, .47]) add(g, (geoCache.hyperRing ||= new THREE.TorusGeometry(.41, .035, 6, 20)), M(0xdfe6ee), 0, .55, z);
+    const cap = new THREE.Group(); cap.position.y = .55; g.add(cap);
+    add(cap, (geoCache.capsule ||= new THREE.CapsuleGeometry(.22, .55, 4, 10).rotateX(Math.PI / 2)), WHITE());
+    box(cap, .45, .07, .5, M(0x2a7fff, { emissive: 0x2a7fff, ei: .6 }), 0, .06, 0);
+    const along = o.r % 2 === 0 ? o.z : o.x, other = o.r % 2 === 0 ? o.x : o.z;
+    const off = hash2(other, o.y) * 40;
+    g.userData.update = (t) => { const P = ((t * 8 + off) % (W + 16)) - 8; if (P >= along && P < along + 1) { cap.visible = true; cap.position.z = P - (along + .5); } else cap.visible = false; };
+    return g;
+  },
+  maglev(o) {
+    const g = new THREE.Group();
+    box(g, .62, .26, 1, M(0xb8bcc4), 0, .13, 0);
+    box(g, .18, .02, 1, M(0x40c8ff, { emissive: 0x40c8ff, ei: .9 }), 0, .27, 0);
+    for (const sx of [1, -1]) box(g, .06, .08, 1, DARK(), sx * .28, .3, 0);
+    const tr = new THREE.Group(); g.add(tr);
+    box(tr, .56, .36, 2, WHITE(), 0, .58, 0);
+    for (const z of [1.12, -1.12]) box(tr, .5, .26, .26, WHITE(), 0, .54, z);
+    box(tr, .57, .1, 1.8, M(0x1d3557), 0, .64, 0);
+    box(tr, .57, .04, 2.02, M(0xe63946), 0, .48, 0);
+    box(tr, .4, .02, 1.8, M(0x40c8ff, { emissive: 0x40c8ff, ei: 1 }), 0, .39, 0);
+    const along = o.r % 2 === 0 ? o.z : o.x, other = o.r % 2 === 0 ? o.x : o.z;
+    const off = hash2(other, o.y + 3) * 40;
+    g.userData.update = (t) => { const P = ((t * 10 + off) % (W + 20)) - 10; if (P >= along && P < along + 1) { tr.visible = true; tr.position.z = P - (along + .5); } else tr.visible = false; };
+    return g;
+  },
+  tower6g(o) {
+    const g = new THREE.Group();
+    box(g, .5, .15, .5, CONC(), 0, .075, 0);
+    add(g, gCyl(.06, .1, 2.6, 10), M(0xb0b6c0), 0, 1.4, 0);
+    for (let i = 0; i < 3; i++) { const p = new THREE.Group(); p.rotation.y = i * Math.PI * 2 / 3; p.position.y = 2.3; g.add(p); box(p, .14, .5, .06, WHITE(), 0, 0, .14); }
+    box(g, .3, .04, .3, GREY(), 0, 2.02, 0);
+    const red = add(g, gSph(.06, 8, 6), M(0xff3344, { emissive: 0xff2233, ei: 1.2 }), 0, 2.76, 0);
+    const rings = [];
+    for (let i = 0; i < 3; i++) { const m = M(0x66e0ff, { basic: true, opacity: .6, add: true, unique: true }); const rg = add(g, (geoCache.sig ||= new THREE.TorusGeometry(.3, .02, 4, 32)), m, 0, 2.4, 0); rg.rotation.x = Math.PI / 2; rings.push(rg); }
+    const ph = hash2(o.x, o.z);
+    g.userData.update = (t) => { red.visible = Math.floor(t * 1.5 + ph * 3) % 2 === 0; rings.forEach((rg, i) => { const k = (t * .7 + i / 3 + ph) % 1; rg.scale.setScalar(1 + k * 6); rg.material.opacity = .7 * (1 - k); }); };
+    g.userData.thumb = () => rings.forEach((rg, i) => rg.scale.setScalar(1 + i * .5));
+    return g;
+  },
+  sat_dish(o) {
+    const g = new THREE.Group();
+    box(g, .4, .1, .4, GREY(), 0, .05, 0);
+    add(g, gCyl(.04, .05, .45, 8), DARK(), 0, .32, 0);
+    const dg = new THREE.Group(); dg.position.y = .55; dg.rotation.order = 'YXZ'; g.add(dg);
+    const tilt = new THREE.Group(); tilt.rotation.x = -.6; dg.add(tilt);
+    const dish = add(tilt, (geoCache.dish ||= new THREE.SphereGeometry(.42, 20, 8, 0, Math.PI * 2, 0, .6)), M(0xf2f4f8, { side: THREE.DoubleSide }), 0, .42, 0);
+    dish.rotation.x = Math.PI;
+    add(tilt, gCyl(.012, .012, .34, 6), DARK(), 0, .2, 0);
+    const feed = add(tilt, gSph(.04, 8, 6), M(0xff7b00, { emissive: 0xff7b00, ei: .5 }), 0, .37, 0);
+    const ph = hash2(o.x, o.z) * 6;
+    g.userData.update = (t) => { dg.rotation.y = t * .3 + ph; feed.visible = Math.floor(t * 2 + ph) % 3 !== 0; };
+    return g;
+  },
+  holo_booth(o) {
+    const g = new THREE.Group();
+    add(g, gCyl(.42, .45, .12, 24), M(0x2b2f3a), 0, .06, 0);
+    const ring = add(g, (geoCache.holoRing ||= new THREE.TorusGeometry(.36, .025, 6, 28)), M(0x40e0ff, { emissive: 0x40e0ff, ei: 1 }), 0, .125, 0); ring.rotation.x = Math.PI / 2;
+    const beam = add(g, gCyl(.3, .38, 1.3, 24, true), M(0x55e6ff, { basic: true, opacity: .1, add: true, side: THREE.DoubleSide }), 0, .78, 0); beam.renderOrder = 3;
+    const hm = M(0x66f0ff, { basic: true, opacity: .55, add: true, unique: true });
+    const p = new THREE.Group(); p.position.y = .14; g.add(p);
+    add(p, gCyl(.1, .13, .42, 12), hm, 0, .62, 0);
+    add(p, gSph(.1, 12, 8), hm, 0, .95, 0);
+    for (const sx of [1, -1]) { box(p, .05, .34, .05, hm, sx * .16, .62, 0).rotation.z = sx * .15; add(p, gCyl(.045, .045, .4, 8), hm, sx * .06, .2, 0); }
+    const ph = hash2(o.x, o.z) * 6;
+    g.userData.update = (t) => { p.rotation.y = t * 1.2 + ph; p.position.y = .14 + Math.sin(t * 2 + ph) * .03; hm.opacity = .45 + .15 * Math.sin(t * 17 + ph) + (Math.sin(t * 3.1 + ph) > .97 ? -.3 : 0); };
+    return g;
+  },
+  smart_lamp(o) {
+    const g = new THREE.Group();
+    box(g, .26, .08, .26, GREY(), 0, .04, 0);
+    add(g, gCyl(.04, .055, 1.9, 8), DARK(), 0, 1, 0);
+    box(g, .05, .05, .5, DARK(), 0, 1.93, .22);
+    box(g, .24, .08, .36, DARK(), 0, 1.9, .44);
+    const lm = new THREE.MeshLambertMaterial({ color: 0xfff6cc, emissive: 0xfff0a0, emissiveIntensity: .2 });
+    box(g, .2, .02, .3, lm, 0, 1.855, .44);
+    box(g, .22, .02, .28, M(0x1d3a7a), 0, 1.96, .44).rotation.x = -.15;
+    add(g, gSph(.03, 8, 6), M(0xff4040, { emissive: 0xff2020, ei: 1 }), 0, 1.2, .055);
+    const cm = new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const cone = add(g, gCyl(.06, .5, 1.85, 18, true), cm, 0, .93, .44); cone.renderOrder = 3;
+    let k = 0; const wp = new THREE.Vector3(o.x + .5, o.y + 1, o.z + .5);
+    g.userData.update = (t) => {
+      const near = PLAYER.pos.distanceTo(wp) < 5 ? 1 : 0; k += (near - k) * .08;
+      lm.emissiveIntensity = (NIGHT ? .35 : .15) + k * 1.8; cm.opacity = (NIGHT ? .07 + k * .2 : k * .06);
+    };
+    return g;
+  },
+  ai_robot(o) {
+    const g = new THREE.Group();
+    add(g, gCyl(.2, .24, .12, 16), DARK(), 0, .06, 0);
+    add(g, gCyl(.17, .22, .5, 16), WHITE(), 0, .37, 0);
+    box(g, .16, .12, .02, M(0x40e0ff, { emissive: 0x40e0ff, ei: .8 }), 0, .44, .19);
+    for (const sx of [1, -1]) box(g, .06, .3, .06, WHITE(), sx * .23, .4, 0).rotation.z = sx * .12;
+    const head = new THREE.Group(); head.position.y = .78; g.add(head);
+    box(head, .38, .28, .3, WHITE());
+    box(head, .31, .2, .01, M(0x12161f), 0, 0, .155);
+    const eyes = new THREE.Group(); eyes.position.z = .162; head.add(eyes);
+    for (const sx of [1, -1]) box(eyes, .055, .07, .01, M(0x40e0ff, { emissive: 0x40e0ff, ei: 1.2 }), sx * .07, .015, 0);
+    box(head, .1, .02, .01, M(0x40e0ff, { emissive: 0x40e0ff, ei: 1 }), 0, -.05, .162);
+    for (const sx of [1, -1]) box(head, .04, .12, .12, M(0x2a7fff), sx * .2, 0, 0);
+    add(head, gCyl(.01, .01, .14, 6), DARK(), 0, .2, 0);
+    add(head, gSph(.035, 8, 6), M(0xff4040, { emissive: 0xff2020, ei: 1 }), 0, .28, 0);
+    const wp = new THREE.Vector3(o.x + .5, 0, o.z + .5); const baseRot = (o.r || 0) * Math.PI / 2; const ph = hash2(o.x, o.z) * 4;
+    g.userData.update = (t) => {
+      let a = Math.atan2(PLAYER.pos.x - wp.x, PLAYER.pos.z - wp.z) - baseRot;
+      let d = a - head.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); head.rotation.y += d * .08;
+      eyes.scale.y = ((t + ph) % 4) < .12 ? .15 : 1;
+    };
+    return g;
+  },
+  wind_turbine(o) {
+    const g = new THREE.Group();
+    box(g, .5, .12, .5, CONC(), 0, .06, 0);
+    add(g, gCyl(.06, .12, 3.2, 12), WHITE(), 0, 1.72, 0);
+    box(g, .2, .2, .46, WHITE(), 0, 3.36, -.04);
+    const rotor = new THREE.Group(); rotor.position.set(0, 3.36, .22); g.add(rotor);
+    add(rotor, gSph(.09, 10, 8), M(0xdde3ea));
+    for (let i = 0; i < 3; i++) { const p = new THREE.Group(); p.rotation.z = i * Math.PI * 2 / 3; rotor.add(p); box(p, .11, 1.35, .03, WHITE(), 0, .72, 0); box(p, .112, .18, .032, M(0xff5a5f), 0, 1.3, 0); }
+    const ph = hash2(o.x, o.z) * 6;
+    g.userData.update = (t) => { rotor.rotation.z = -(t * 1.8 + ph); };
+    return g;
+  },
+};
+
+/* =========================================================
+   7. 세계(블록 데이터)와 그리기
+   ========================================================= */
+const world = new Map();       // 칸 번호 -> { t: 블록 id, r: 방향 }
+const typeSets = new Map();    // 블록 id -> 칸 번호들
+const inst = {};               // 블록 id -> InstancedMesh
+const models = new Map();      // 칸 번호 -> 모형 Group
+const dirty = new Set();
+const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
+const tmpM = new THREE.Matrix4();
+
+function setBlock(x, y, z, t, r = 0) {
+  const i = idx(x, y, z);
+  const old = world.get(i);
+  if (old) {
+    typeSets.get(old.t)?.delete(i); dirty.add(old.t);
+    const g = models.get(i); if (g) { scene.remove(g); models.delete(i); }
+  }
+  if (!t) { world.delete(i); return; }
+  world.set(i, { t, r });
+  if (!typeSets.has(t)) typeSets.set(t, new Set());
+  typeSets.get(t).add(i);
+  const it = ITEM[t];
+  if (it.model) {
+    const g = MODELS[it.model]({ x, y, z, r });
+    g.position.set(x + .5, y, z + .5); g.rotation.y = r * Math.PI / 2;
+    g.userData.update?.(0);
+    scene.add(g); models.set(i, g);
+  } else dirty.add(t);
+}
+function rebuildType(t) {
+  const it = ITEM[t]; if (!it || it.model) return;
+  const set = typeSets.get(t); const n = set ? set.size : 0;
+  let im = inst[t];
+  if (!im || im.userData.cap < n) {
+    if (im) { scene.remove(im); im.dispose(); }
+    const cap = Math.max(64, Math.ceil(n * 1.5));
+    im = new THREE.InstancedMesh(cubeGeo, it.materials, cap);
+    im.userData.cap = cap; im.frustumCulled = false;
+    if (it.transparent) im.renderOrder = 1;
+    scene.add(im); inst[t] = im;
+  }
+  let k = 0;
+  if (set) for (const i of set) { const [x, y, z] = unIdx(i); tmpM.makeTranslation(x + .5, y + .5, z + .5); im.setMatrixAt(k++, tmpM); }
+  im.count = n; im.instanceMatrix.needsUpdate = true;
+}
+function flushDirty() { for (const t of dirty) rebuildType(t); dirty.clear(); }
+function clearWorld() {
+  for (const g of models.values()) scene.remove(g);
+  models.clear(); for (const t of typeSets.keys()) dirty.add(t);
+  world.clear(); typeSets.clear();
+}
+const cell = (x, y, z) => world.get(idx(x, y, z));
+
+function generateWorld() {
+  clearWorld();
+  for (let x = 0; x < W; x++) for (let z = 0; z < W; z++) setBlock(x, 0, z, 'grass');
+  // 큰길 (십자 도로)
+  for (let k = 0; k < W; k++) for (const m of [31, 32]) { setBlock(k, 0, m, 'asphalt'); setBlock(m, 0, k, 'asphalt'); }
+  // 가운데 광장
+  for (let x = 28; x < 36; x++) for (let z = 28; z < 36; z++) setBlock(x, 0, z, 'concrete');
+  // 연못
+  for (let x = 6; x < 18; x++) for (let z = 44; z < 56; z++) if (Math.hypot(x - 11.5, z - 49.5) < 5.2) setBlock(x, 0, z, 'water');
+  // 나무
+  const r = makeRng(3);
+  for (let n = 0; n < 18; n++) {
+    const side = n % 4; let x = 2 + (r() * 60 | 0), z = 2 + (r() * 60 | 0);
+    if (side === 0) x = 2 + (r() * 4 | 0); else if (side === 1) x = 57 + (r() * 4 | 0); else if (side === 2) z = 2 + (r() * 4 | 0); else z = 57 + (r() * 4 | 0);
+    if (Math.abs(x - 31.5) < 3 || Math.abs(z - 31.5) < 3 || cell(x, 0, z)?.t === 'water') continue;
+    for (let y = 1; y <= 4; y++) setBlock(x, y, z, 'log');
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = 3; dy <= 6; dy++) {
+      const d = Math.abs(dx) + Math.abs(dz) + Math.max(0, dy - 4) * 1.5;
+      if (d <= 3 && !(dx === 0 && dz === 0 && dy <= 4)) { const X = x + dx, Z = z + dz; if (X >= 0 && Z >= 0 && X < W && Z < W && !cell(X, dy, Z)) setBlock(X, dy, Z, 'leaves'); }
+    }
+  }
+  // 예시: 광장에 AI 안내 로봇 한 대
+  setBlock(31, 1, 35, 'ai_robot', 0);
+}
+
+/* 충돌 높이 (0이면 통과) */
+function solidH(x, y, z) {
+  if (x < 0 || z < 0 || x >= W || z >= W) return 1;
+  if (y < 0) return 1;
+  if (y >= H) return 0;
+  const c = cell(x, y, z); if (!c) return 0;
+  const it = ITEM[c.t]; if (it.solid === false) return 0;
+  return it.h ?? 1;
+}
+const PW = .3, PH = 1.7, EYE = 1.55;
+function collides(px, py, pz) {
+  const x0 = Math.floor(px - PW), x1 = Math.floor(px + PW - 1e-6), z0 = Math.floor(pz - PW), z1 = Math.floor(pz + PW - 1e-6);
+  const y0 = Math.floor(py), y1 = Math.floor(py + PH - 1e-6);
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) {
+    const h = solidH(x, y, z); if (h > 0 && py < y + h - 1e-6 && py + PH > y + 1e-6) return true;
+  }
+  return false;
+}
+function cellOverlapsPlayer(x, y, z, h = 1) {
+  const p = PLAYER.pos;
+  return p.x + PW > x && p.x - PW < x + 1 && p.z + PW > z && p.z - PW < z + 1 && p.y + PH > y && p.y < y + h;
+}
+
+/* 광선 쏘기 (겨냥한 칸 찾기) */
+function raycast(o, d, maxDist) {
+  let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
+  const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z);
+  const tdx = sx ? Math.abs(1 / d.x) : Infinity, tdy = sy ? Math.abs(1 / d.y) : Infinity, tdz = sz ? Math.abs(1 / d.z) : Infinity;
+  let tmx = sx > 0 ? (x + 1 - o.x) * tdx : sx < 0 ? (o.x - x) * tdx : Infinity;
+  let tmy = sy > 0 ? (y + 1 - o.y) * tdy : sy < 0 ? (o.y - y) * tdy : Infinity;
+  let tmz = sz > 0 ? (z + 1 - o.z) * tdz : sz < 0 ? (o.z - z) * tdz : Infinity;
+  let nx = 0, ny = 0, nz = 0, t = 0;
+  for (let i = 0; i < 300; i++) {
+    if (x < 0 || z < 0 || x >= W || z >= W || y < -1) return null;
+    if (y === -1) return { x, y, z, nx, ny, nz, bedrock: true };
+    if (y < H && world.has(idx(x, y, z))) return { x, y, z, nx, ny, nz };
+    if (tmx < tmy && tmx < tmz) { x += sx; t = tmx; tmx += tdx; nx = -sx; ny = 0; nz = 0; }
+    else if (tmy < tmz) { y += sy; t = tmy; tmy += tdy; nx = 0; ny = -sy; nz = 0; }
+    else { z += sz; t = tmz; tmz += tdz; nx = 0; ny = 0; nz = -sz; }
+    if (t > maxDist) return null;
+  }
+  return null;
+}
+
+/* =========================================================
+   8. 게임 상태 (모드, 핫바, 도감, 미션)
+   ========================================================= */
+const S = {
+  mode: 'place', brush: 1, hotbar: ['concrete', 'smart_glass', 'solar', 'smart_road', 'drone_taxi', 'tower6g', 'auto_car', 'wind_turbine', 'led'],
+  sel: 0, discovered: new Set(), quizDone: {}, stars: 0, placed: 0, missionsDone: new Set(), cityName: '', cityIntro: '', muted: false,
+};
+const undoStack = [];
+let changed = false;
+
+const MISSIONS = [
+  { id: 'm1', text: '🧱 블록 20개 놓아 보기', goal: 20, val: () => S.placed },
+  { id: 'm2', text: '🚀 미래 교통수단 3가지 설치하기', goal: 3, val: () => kinds('transport') },
+  { id: 'm3', text: '📡 미래 통신수단 3가지 설치하기', goal: 3, val: () => kinds('comm') },
+  { id: 'm4', text: '🏗️ 미래 건축 기술 3가지 사용하기', goal: 3, val: () => kinds('build') },
+  { id: 'm5', text: '☀️ 태양광·풍력으로 깨끗한 에너지 5개', goal: 5, val: () => count('solar') + count('wind_turbine') },
+  { id: 'm6', text: '🚁 드론 택시와 버티포트 함께 놓기', goal: 2, val: () => (count('drone_taxi') ? 1 : 0) + (count('vertiport') ? 1 : 0) },
+  { id: 'm7', text: '🏢 10칸보다 높은 건물 짓기', goal: 10, val: () => maxHeight() },
+  { id: 'm8', text: `📚 미래 기술 도감 모두 모으기`, goal: FUTURE.length, val: () => S.discovered.size },
+];
+const count = (t) => typeSets.get(t)?.size || 0;
+const kinds = (cat) => ITEMS.filter(it => it.cat === cat && count(it.id) > 0).length;
+function maxHeight() { let m = 0; for (const [i, c] of world) { if (c.t === 'leaves' || c.t === 'log') continue; const y = Math.floor(i / (W * W)); if (y > m) m = y; } return m; }
+let missionsDirty = true;
+
+/* =========================================================
+   9. 블록 놓기 / 부수기
+   ========================================================= */
+function snapRot() { return ((Math.round(PLAYER.yaw / (Math.PI / 2)) % 4) + 4) % 4; }
+function planeCells(x, y, z, nx, ny, nz) {
+  if (S.brush === 1) return [[x, y, z]];
+  const out = [];
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    if (ny) out.push([x + a, y, z + b]); else if (nx) out.push([x, y + a, z + b]); else out.push([x + a, y + b, z]);
+  }
+  return out;
+}
+function doAction(kind, hit) {
+  if (!hit) return;
+  const changes = [];
+  if (kind === 'place') {
+    const t = S.hotbar[S.sel]; if (!t) return;
+    const it = ITEM[t];
+    const tx = hit.x + hit.nx, ty = hit.y + hit.ny, tz = hit.z + hit.nz;
+    const targets = it.model ? [[tx, ty, tz]] : planeCells(tx, ty, tz, hit.nx, hit.ny, hit.nz);
+    let r = snapRot(); if (it.axis) r = r % 2;
+    let blockedByMe = false;
+    for (const [x, y, z] of targets) {
+      if (x < 0 || z < 0 || x >= W || z >= W || y < 0 || y >= H) continue;
+      const c = cell(x, y, z); if (c && c.t !== 'water') continue;
+      if (it.solid !== false && cellOverlapsPlayer(x, y, z, it.h ?? 1)) { blockedByMe = true; continue; }
+      changes.push({ i: idx(x, y, z), before: c ? { ...c } : null, after: { t, r } });
+    }
+    if (!changes.length) { if (blockedByMe) toast('🙋 내가 서 있는 곳에는 놓을 수 없어요'); return; }
+    for (const ch of changes) { const [x, y, z] = unIdx(ch.i); setBlock(x, y, z, t, r); }
+    S.placed += changes.length; sfx('place');
+    if (it.cat !== 'basic' && !S.discovered.has(t)) { S.discovered.add(t); setTimeout(() => showCard(t), 250); updateStatus(); }
+  } else {
+    if (hit.bedrock) { toast('⛰️ 맨 아래 바닥은 부술 수 없어요'); return; }
+    for (const [x, y, z] of planeCells(hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz)) {
+      if (x < 0 || z < 0 || x >= W || z >= W || y < 0 || y >= H) continue;
+      const c = cell(x, y, z); if (!c) continue;
+      changes.push({ i: idx(x, y, z), before: { ...c }, after: null });
+    }
+    if (!changes.length) return;
+    for (const ch of changes) { const [x, y, z] = unIdx(ch.i); setBlock(x, y, z, null); }
+    sfx('break');
+  }
+  undoStack.push(changes); if (undoStack.length > 300) undoStack.shift();
+  changed = true; missionsDirty = true;
+}
+function undo() {
+  const ch = undoStack.pop(); if (!ch) { toast('되돌릴 것이 없어요'); return; }
+  for (let k = ch.length - 1; k >= 0; k--) { const c = ch[k]; const [x, y, z] = unIdx(c.i); if (c.before) setBlock(x, y, z, c.before.t, c.before.r); else setBlock(x, y, z, null); }
+  sfx('break'); changed = true; missionsDirty = true; toast('↩️ 되돌렸어요');
+}
+
+/* =========================================================
+   10. 입력 (키보드, 마우스, 터치)
+   ========================================================= */
+const keys = {};
+let controlMode = 'lock';   // 'lock' = 마인크래프트 방식, 'drag' = 쉬운 방식
+let locked = false, everLocked = false, playing = false;
+const mouseNDC = new THREE.Vector2(0, 0); let hasMouse = false;
+const anyModal = () => document.querySelector('.modal.open') !== null;
+
+function requestLock() {
+  if (controlMode !== 'lock') return;
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => onLockError()); } catch (e) { onLockError(); }
+}
+function onLockError() {
+  if (!everLocked && controlMode === 'lock') { controlMode = 'drag'; applyControlMode(); toast('🖱️ 마우스 고정이 안 되는 화면이라 쉬운 방식으로 바꿨어요<br/>화면을 끌어서 둘러보세요'); }
+}
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) everLocked = true; updatePauseHint(); });
+document.addEventListener('pointerlockerror', onLockError);
+function updatePauseHint() { $('pauseHint').style.display = (playing && controlMode === 'lock' && !locked && !anyModal()) ? 'block' : 'none'; }
+function applyControlMode() {
+  $('crosshair').style.display = controlMode === 'lock' ? 'block' : 'none';
+  canvas.style.cursor = controlMode === 'drag' ? 'crosshair' : 'default';
+  if (controlMode === 'drag' && locked) document.exitPointerLock();
+  updatePauseHint();
+}
+function centerHit() { const d = new THREE.Vector3(); camera.getWorldDirection(d); return raycast(camera.position, d, 8); }
+const rc = new THREE.Raycaster();
+function mouseHit(ndc) { rc.setFromCamera(ndc, camera); return raycast(rc.ray.origin, rc.ray.direction, 14); }
+const opposite = (m) => (m === 'place' ? 'break' : 'place');
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => {
+  if (!playing || anyModal() || controlMode !== 'lock') return;
+  if (!locked) { requestLock(); return; }
+  doAction(e.button === 2 ? opposite(S.mode) : S.mode, centerHit());
+});
+document.addEventListener('mousemove', e => {
+  if (controlMode === 'lock' && locked) {
+    PLAYER.yaw -= e.movementX * .0022; PLAYER.pitch = clamp(PLAYER.pitch - e.movementY * .0022, -1.55, 1.55);
+  }
+});
+// 쉬운 방식: 끌어서 둘러보기, 짧게 누르면 블록 놓기
+let drag = null;
+canvas.addEventListener('pointerdown', e => {
+  if (!playing || anyModal() || controlMode !== 'drag') return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, btn: e.button };
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+});
+canvas.addEventListener('pointermove', e => {
+  if (controlMode !== 'drag') return;
+  if (e.pointerType === 'mouse') { hasMouse = true; mouseNDC.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); }
+  if (!drag || drag.id !== e.pointerId) return;
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 7) drag.moved = true;
+  if (drag.moved) {
+    PLAYER.yaw += (e.clientX - drag.lx) * .006; PLAYER.pitch = clamp(PLAYER.pitch + (e.clientY - drag.ly) * .006, -1.55, 1.55);
+  }
+  drag.lx = e.clientX; drag.ly = e.clientY;
+});
+canvas.addEventListener('pointerup', e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  if (!drag.moved) {
+    const ndc = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    doAction(drag.btn === 2 ? opposite(S.mode) : S.mode, mouseHit(ndc));
+  }
+  drag = null;
+});
+canvas.addEventListener('pointerleave', () => { hasMouse = false; });
+addEventListener('wheel', e => { if (!playing || anyModal()) return; selectSlot((S.sel + (e.deltaY > 0 ? 1 : -1) + 9) % 9); }, { passive: true });
+
+addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea') return;
+  if (e.code === 'Escape') { closeAllModals(); return; }
+  if (!playing) return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (e.code === 'KeyE') { toggleModal('invModal'); return; }
+  if (e.code === 'KeyP') { toggleModal('reportModal'); return; }
+  if (e.code === 'KeyH') { toggleModal('helpModal'); return; }
+  if (anyModal()) return;
+  keys[e.code] = true;
+  if (e.repeat) return;
+  if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) selectSlot(n - 1); }
+  if (e.code === 'KeyF') toggleFly();
+  if (e.code === 'KeyQ') toggleMode();
+  if (e.code === 'KeyB') toggleBrush();
+  if (e.code === 'KeyZ') undo();
+  if (e.code === 'KeyM') $('missions').classList.toggle('hidden');
+  if (e.code === 'KeyN') setNight(!NIGHT);
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+// 터치 버튼
+const isTouch = matchMedia('(pointer: coarse)').matches;
+for (const b of document.querySelectorAll('#touchPad button, #touchRight button')) {
+  const k = b.dataset.k;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); keys[k] = true; });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { keys[k] = false; });
+}
+
+/* =========================================================
+   11. 플레이어 움직이기
+   ========================================================= */
+function updatePlayer(dt) {
+  const P = PLAYER, pos = P.pos;
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  const s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const speed = P.fly ? 10 : 4.8;
+  let vx = -Math.sin(P.yaw) * f + Math.cos(P.yaw) * s, vz = -Math.cos(P.yaw) * f - Math.sin(P.yaw) * s;
+  const len = Math.hypot(vx, vz); if (len > 1) { vx /= len; vz /= len; }
+  vx *= speed; vz *= speed;
+  const up = keys.Space, down = keys.ShiftLeft || keys.ShiftRight;
+  if (P.fly) P.vy = ((up ? 1 : 0) - (down ? 1 : 0)) * 8;
+  else { P.vy = Math.max(P.vy - 26 * dt, -40); if (up && P.onGround) { P.vy = 8.4; P.onGround = false; } }
+
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(P.vy), Math.abs(vz)) * dt / .1));
+  const h = dt / steps; let blocked = false;
+  for (let k = 0; k < steps; k++) {
+    const nx = pos.x + vx * h; if (!collides(nx, pos.y, pos.z)) pos.x = nx; else blocked = true;
+    const nz = pos.z + vz * h; if (!collides(pos.x, pos.y, nz)) pos.z = nz; else blocked = true;
+    const ny = pos.y + P.vy * h;
+    if (!collides(pos.x, ny, pos.z)) { pos.y = ny; if (!P.fly) P.onGround = false; }
+    else { if (P.vy < 0) P.onGround = true; P.vy = 0; }
+  }
+  // 한 칸 높이는 자동으로 점프 (어린이용 편의 기능)
+  if (blocked && P.onGround && !P.fly && (f || s)) {
+    const ax = pos.x + Math.sign(vx) * .35, az = pos.z + Math.sign(vz) * .35;
+    if (!collides(ax, pos.y + 1.05, az)) { P.vy = 8.4; P.onGround = false; }
+  }
+  if (pos.y > H + 10) pos.y = H + 10;
+  camera.position.set(pos.x, pos.y + EYE, pos.z);
+  camera.rotation.y = P.yaw; camera.rotation.x = P.pitch;
+}
+
+/* =========================================================
+   12. 밤/낮, 소리, 알림
+   ========================================================= */
+function setNight(on) {
+  NIGHT = on;
+  scene.background.copy(on ? NIGHT_SKY : DAY_SKY); scene.fog.color.copy(on ? NIGHT_SKY : DAY_SKY);
+  hemi.intensity = on ? .55 : 2.0; sun.intensity = on ? .35 : 2.4; stars.visible = on;
+  for (const m of glowMats) m.emissiveIntensity = on ? m.userData.nightI : m.userData.dayI;
+  for (const c of clouds) c.visible = !on;
+  toast(on ? '🌙 밤이 되었어요! 불빛을 확인해 보세요' : '☀️ 아침이 밝았어요');
+}
+let actx = null;
+function tone(freq, dur = .08, type = 'square', vol = .04, delay = 0) {
+  if (S.muted) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + dur + .02);
+  } catch (e) {}
+}
+function sfx(k) {
+  if (k === 'place') tone(520, .06);
+  else if (k === 'break') tone(170, .09, 'sawtooth', .035);
+  else if (k === 'discover') [523, 659, 784, 1047].forEach((f, i) => tone(f, .14, 'triangle', .06, i * .09));
+  else if (k === 'mission') [784, 988, 1175, 1568].forEach((f, i) => tone(f, .18, 'triangle', .07, i * .1));
+  else if (k === 'right') [660, 880].forEach((f, i) => tone(f, .14, 'triangle', .06, i * .1));
+  else if (k === 'wrong') tone(200, .25, 'triangle', .06);
+}
+let toastTimer = 0;
+function toast(html, ms = 2200) { const t = $('toast'); t.innerHTML = html; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
+function confetti() {
+  const cols = ['#ff5a5f', '#ffd43b', '#2fbf5b', '#2f8bff', '#b388ff', '#ff9f1c'];
+  for (let i = 0; i < 60; i++) { const d = document.createElement('div'); d.className = 'confetti'; d.style.left = Math.random() * 100 + 'vw'; d.style.background = cols[i % cols.length]; d.style.animationDelay = Math.random() * .6 + 's'; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
+}
+
+/* =========================================================
+   13. 화면 UI (핫바, 블록 상자, 카드, 미션, 발표)
+   ========================================================= */
+function thumbOf(id) { return ITEM[id]?.thumb || ''; }
+function renderHotbar() {
+  const hb = $('hotbar'); hb.innerHTML = '';
+  S.hotbar.forEach((id, i) => {
+    const d = document.createElement('div'); d.className = 'slot' + (i === S.sel ? ' sel' : ''); d.title = ITEM[id]?.name || '';
+    d.innerHTML = `<span class="num">${i + 1}</span>${id ? `<img src="${thumbOf(id)}" alt="">` : ''}`;
+    d.onclick = () => selectSlot(i); hb.appendChild(d);
+  });
+}
+let nameTimer = 0;
+function selectSlot(i) {
+  S.sel = i; renderHotbar();
+  const n = $('hotbarName'); const it = ITEM[S.hotbar[i]]; n.textContent = it ? it.name : ''; n.style.opacity = 1;
+  clearTimeout(nameTimer); nameTimer = setTimeout(() => n.style.opacity = 0, 1600);
+}
+function toggleFly() { PLAYER.fly = !PLAYER.fly; PLAYER.vy = 0; updateStatus(); toast(PLAYER.fly ? '✈️ 날기 모드! 스페이스바 = 위로, Shift = 아래로' : '🚶 걷기 모드'); }
+function toggleMode() { S.mode = opposite(S.mode); updateStatus(); }
+function toggleBrush() { S.brush = S.brush === 1 ? 3 : 1; updateStatus(); toast(S.brush === 3 ? '🖌️ 3×3 붓: 한 번에 9칸씩!' : '✏️ 1칸씩 놓아요'); }
+function updateStatus() {
+  $('modeChip').textContent = S.mode === 'place' ? '🧱 놓기 모드' : '⛏️ 부수기 모드';
+  $('modeChip').style.background = S.mode === 'place' ? '' : '#ffd6d6';
+  $('flyChip').textContent = PLAYER.fly ? '✈️ 날기' : '🚶 걷기';
+  $('brushChip').textContent = S.brush === 3 ? '🖌️ 3×3 붓' : '✏️ 1칸씩';
+  $('dexCount').textContent = S.discovered.size; $('dexTotal').textContent = FUTURE.length;
+  $('starCount').textContent = S.stars;
+  $('bSound').textContent = S.muted ? '🔇 소리 끔' : '🔊 소리 켬';
+}
+
+/* 모달 열고 닫기 */
+function openModal(id) {
+  if (locked) document.exitPointerLock();
+  for (const k in keys) keys[k] = false;
+  $(id).classList.add('open');
+  if (id === 'invModal') renderInventory();
+  if (id === 'reportModal') renderReport();
+  updatePauseHint();
+}
+function closeModal(id) {
+  $(id).classList.remove('open');
+  if (id === 'reportModal') { S.cityName = $('cityName').value; S.cityIntro = $('cityIntro').value; changed = true; }
+  updatePauseHint();
+}
+function toggleModal(id) { if ($(id).classList.contains('open')) closeModal(id); else { closeAllModals(); openModal(id); } }
+function closeAllModals() { for (const m of document.querySelectorAll('.modal.open')) if (m.id !== 'startModal') closeModal(m.id); }
+
+/* 블록 상자 */
+let invCat = 'transport';
+function renderInventory() {
+  const tabs = $('tabs'); tabs.innerHTML = '';
+  for (const c of CATS) { const b = document.createElement('button'); b.textContent = c.name; b.className = c.id === invCat ? 'on' : ''; b.onclick = () => { invCat = c.id; renderInventory(); }; tabs.appendChild(b); }
+  const grid = $('invGrid'); grid.innerHTML = '';
+  for (const it of ITEMS.filter(i => i.cat === invCat)) {
+    const d = document.createElement('div'); d.className = 'item';
+    const isNew = it.cat !== 'basic' && !S.discovered.has(it.id);
+    d.innerHTML = `${isNew ? '<span class="new">🆕</span>' : ''}<img src="${it.thumb}" alt="">${it.name}`;
+    d.onclick = () => { S.hotbar[S.sel] = it.id; renderHotbar(); showInfo(it); sfx('place'); };
+    d.onmouseenter = () => showInfo(it);
+    grid.appendChild(d);
+  }
+  showInfo(ITEM[S.hotbar[S.sel]] || ITEMS[0]);
+}
+function showInfo(it) {
+  const box = $('invInfo');
+  if (it.cat === 'basic') { box.innerHTML = `<h3>${it.name}</h3><img src="${it.thumb}" style="width:96px"><div class="sec">건물과 길을 만드는 기본 블록이에요. 미래 기술 블록과 함께 써 보세요!</div><p style="color:#789">👉 누르면 아래 ${S.sel + 1}번 칸에 들어가요</p>`; return; }
+  box.innerHTML = `<h3>${it.name}</h3><img src="${it.thumb}" style="width:96px">
+    <div class="sec"><b>🔎 이건 무엇일까요?</b><br>${it.what}</div>
+    <div class="sec"><b>🌈 우리 생활은 이렇게 바뀌어요</b><br>${it.life}</div>
+    <p style="color:#789">👉 누르면 아래 ${S.sel + 1}번 칸에 들어가요</p>`;
+}
+
+/* 발견 카드 + OX 퀴즈 */
+let cardItem = null;
+function showCard(id) {
+  const it = ITEM[id]; cardItem = it;
+  $('cardImg').src = it.thumb; $('cardTitle').textContent = it.name;
+  $('cardWhat').innerHTML = `<b style="color:#ff7b00">🔎 이건 무엇일까요?</b><br>${it.what}`;
+  $('cardLife').innerHTML = `<b style="color:#ff7b00">🌈 우리 생활은 이렇게 바뀌어요</b><br>${it.life}`;
+  $('quizQ').textContent = it.q; $('quizFb').innerHTML = '';
+  $('quizO').disabled = $('quizX').disabled = false;
+  sfx('discover'); openModal('cardModal');
+}
+function answer(ans) {
+  const it = cardItem; if (!it) return;
+  $('quizO').disabled = $('quizX').disabled = true;
+  const ok = ans === it.a;
+  if (ok && !S.quizDone[it.id]) { S.stars++; updateStatus(); }
+  S.quizDone[it.id] = S.quizDone[it.id] || ok ? 1 : 0;
+  $('quizFb').innerHTML = ok ? `🎉 정답이에요! ⭐ +1<br><span style="color:#567">${it.ex}</span>` : `😅 아쉬워요! 정답은 ${it.a ? '⭕' : '❌'}<br><span style="color:#567">${it.ex}</span>`;
+  sfx(ok ? 'right' : 'wrong'); changed = true;
+}
+$('quizO').onclick = () => answer(true);
+$('quizX').onclick = () => answer(false);
+$('cardClose').onclick = () => { closeModal('cardModal'); if (controlMode === 'lock') requestLock(); };
+
+/* 미션 */
+function checkMissions() {
+  missionsDirty = false;
+  const list = $('mList'); list.innerHTML = ''; let done = 0;
+  for (const m of MISSIONS) {
+    const v = Math.min(m.val(), m.goal), ok = v >= m.goal || S.missionsDone.has(m.id);
+    if (ok) done++;
+    if (v >= m.goal && !S.missionsDone.has(m.id)) {
+      S.missionsDone.add(m.id); changed = true;
+      setTimeout(() => { toast(`🎯 미션 성공!<br>${m.text}`, 3000); sfx('mission'); confetti(); }, 400);
+      if (S.missionsDone.size === MISSIONS.length) setTimeout(() => { toast('🏆 모든 미션 성공! 여러분은 <b>미래 도시 박사</b>예요!<br>🏙️ 발표하기(P)로 도시를 소개해 보세요', 5000); confetti(); }, 3600);
+    }
+    const li = document.createElement('li'); li.className = ok ? 'done' : '';
+    li.innerHTML = `<span>${ok ? '✅' : '⬜'}</span><span>${m.text}</span><span class="prog">${ok ? '완료' : v + '/' + m.goal}</span>`;
+    list.appendChild(li);
+  }
+  $('mDone').textContent = `${done}/${MISSIONS.length}`;
+}
+
+/* 발표하기 */
+function renderReport() {
+  $('cityName').value = S.cityName; $('cityIntro').value = S.cityIntro;
+  const sum = (cat) => ITEMS.filter(i => i.cat === cat).reduce((a, i) => a + count(i.id), 0);
+  $('stAll').textContent = world.size; $('stT').textContent = sum('transport'); $('stC').textContent = sum('comm'); $('stB').textContent = sum('build');
+  const used = FUTURE.filter(i => count(i.id) > 0);
+  $('usedList').innerHTML = used.length ? used.map(i => `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:12px"><img src="${i.thumb}" style="width:28px">${i.name} ×${count(i.id)}</span>`).join('') : '아직 미래 기술을 사용하지 않았어요. 블록 상자(E)를 열어 보세요!';
+  $('shotPreview').style.display = 'none'; $('shotTip').style.display = 'none';
+}
+function snapshot() {
+  highlight.visible = ghost.visible = false;
+  renderer.render(scene, camera);
+  const src = renderer.domElement, c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const ctx = c.getContext('2d'); ctx.drawImage(src, 0, 0);
+  const s = c.width / 1200, bh = 110 * s;
+  ctx.fillStyle = 'rgba(15,30,70,.72)'; ctx.fillRect(0, c.height - bh, c.width, bh);
+  ctx.fillStyle = '#fff'; ctx.font = `${44 * s}px Jua, sans-serif`;
+  ctx.fillText('🏙️ ' + ($('cityName').value || '우리 미래 도시'), 24 * s, c.height - bh + 50 * s);
+  const sum = (cat) => ITEMS.filter(i => i.cat === cat).reduce((a, i) => a + count(i.id), 0);
+  ctx.font = `${24 * s}px Jua, sans-serif`;
+  ctx.fillText(`🚀 미래 교통 ${sum('transport')}개   📡 미래 통신 ${sum('comm')}개   🏗️ 미래 건축 ${sum('build')}개   ⭐ ${S.stars}   📚 도감 ${S.discovered.size}/${FUTURE.length}`, 24 * s, c.height - bh + 92 * s);
+  return c.toDataURL('image/png');
+}
+function download(url, name) { try { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {} }
+$('shotBtn').onclick = () => {
+  const url = snapshot(); $('shotPreview').src = url; $('shotPreview').style.display = 'block'; $('shotTip').style.display = 'block';
+  download(url, `미래도시_${($('cityName').value || '우리도시').replace(/[^\w가-힣 -]/g, '')}.png`); sfx('right');
+};
+$('fileSave').onclick = () => {
+  S.cityName = $('cityName').value; S.cityIntro = $('cityIntro').value;
+  const blob = new Blob([JSON.stringify(serialize())], { type: 'application/json' });
+  download(URL.createObjectURL(blob), `미래도시_${(S.cityName || '우리도시').replace(/[^\w가-힣 -]/g, '')}.json`);
+  toast('📁 파일로 저장했어요');
+};
+$('fileLoad').onclick = () => $('fileInput').click();
+$('fileInput').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { deserialize(JSON.parse(await f.text())); renderReport(); toast('📂 도시를 불러왔어요!'); } catch (err) { toast('😢 파일을 불러올 수 없어요'); }
+  e.target.value = '';
+};
+let resetArm = 0;
+$('resetBtn').onclick = () => {
+  if (Date.now() - resetArm > 3000) { resetArm = Date.now(); $('resetBtn').textContent = '⚠️ 한 번 더 누르면 지워져요'; setTimeout(() => $('resetBtn').textContent = '🆕 처음부터', 3000); return; }
+  resetArm = 0; $('resetBtn').textContent = '🆕 처음부터'; newGame(); closeModal('reportModal'); toast('🆕 새 땅이 준비되었어요!');
+};
+
+/* =========================================================
+   14. 저장 / 불러오기
+   ========================================================= */
+function serialize() {
+  const blocks = [];
+  for (const [i, c] of world) { const [x, y, z] = unIdx(i); blocks.push([x, y, z, c.t, c.r || 0]); }
+  return { v: 1, blocks, player: [PLAYER.pos.x, PLAYER.pos.y, PLAYER.pos.z, PLAYER.yaw, PLAYER.pitch, PLAYER.fly],
+    hotbar: S.hotbar, discovered: [...S.discovered], quizDone: S.quizDone, stars: S.stars, placed: S.placed,
+    missionsDone: [...S.missionsDone], cityName: S.cityName, cityIntro: S.cityIntro, night: NIGHT };
+}
+function deserialize(d) {
+  if (!d || !Array.isArray(d.blocks)) throw new Error('bad');
+  clearWorld();
+  for (const [x, y, z, t, r] of d.blocks) if (ITEM[t] && x >= 0 && z >= 0 && x < W && z < W && y >= 0 && y < H) setBlock(x, y, z, t, r || 0);
+  if (d.player) { PLAYER.pos.set(d.player[0], d.player[1], d.player[2]); PLAYER.yaw = d.player[3]; PLAYER.pitch = d.player[4]; PLAYER.fly = !!d.player[5]; }
+  if (Array.isArray(d.hotbar)) S.hotbar = d.hotbar.map(t => ITEM[t] ? t : 'concrete').slice(0, 9);
+  S.discovered = new Set((d.discovered || []).filter(t => ITEM[t])); S.quizDone = d.quizDone || {}; S.stars = d.stars || 0; S.placed = d.placed || 0;
+  S.missionsDone = new Set(d.missionsDone || []); S.cityName = d.cityName || ''; S.cityIntro = d.cityIntro || '';
+  undoStack.length = 0; flushDirty(); renderHotbar(); updateStatus(); missionsDirty = true;
+  if (!!d.night !== NIGHT) setNight(!!d.night);
+}
+function saveLocal(silent) {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(serialize())); changed = false; if (!silent) toast('💾 저장했어요!'); }
+  catch (e) { if (!silent) toast('😢 이 화면에서는 자동 저장이 안 돼요.<br>발표하기 → 📁 파일로 저장을 써 주세요', 3500); }
+}
+function loadLocal() { try { const s = localStorage.getItem(SAVE_KEY); if (!s) return false; deserialize(JSON.parse(s)); return true; } catch (e) { return false; } }
+function newGame() {
+  generateWorld();
+  PLAYER.pos.set(32.5, 1, 46.5); PLAYER.yaw = 0; PLAYER.pitch = -.15; PLAYER.vy = 0; PLAYER.fly = false;
+  S.discovered = new Set(); S.quizDone = {}; S.stars = 0; S.placed = 0; S.missionsDone = new Set(); S.cityName = ''; S.cityIntro = '';
+  undoStack.length = 0; flushDirty(); renderHotbar(); updateStatus(); missionsDirty = true; changed = true;
+}
+setInterval(() => { if (changed && playing) saveLocal(true); }, 20000);
+addEventListener('beforeunload', () => { if (changed) saveLocal(true); });
+
+/* =========================================================
+   15. 아이콘(썸네일) 만들기
+   ========================================================= */
+function makeThumbs() {
+  let tr;
+  try {
+    tr = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+    tr.setPixelRatio(1); tr.setSize(128, 128);
+    const ts = new THREE.Scene();
+    ts.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.2));
+    const dl = new THREE.DirectionalLight(0xffffff, 2.4); dl.position.set(3, 5, 4); ts.add(dl);
+    const cam = new THREE.PerspectiveCamera(30, 1, .1, 100);
+    const bb = new THREE.Box3(), c = new THREE.Vector3(), sz = new THREE.Vector3();
+    for (const it of ITEMS) {
+      let obj;
+      if (it.model) { obj = MODELS[it.model]({ x: 3, y: 0, z: 5, r: 0 }); obj.userData.update?.(.7); obj.userData.thumb?.(); obj.rotation.y = .3;
+        obj.traverse(o => { if (o.parent && o.visible === false) o.visible = true; }); }
+      else obj = new THREE.Mesh(cubeGeo, it.materials);
+      ts.add(obj); obj.updateMatrixWorld(true);
+      bb.setFromObject(obj); bb.getCenter(c); bb.getSize(sz);
+      const rad = Math.max(sz.length() / 2.3, Math.max(sz.x, sz.y, sz.z) / 2), dist = rad / Math.sin(THREE.MathUtils.degToRad(15)) * .95;
+      cam.position.copy(c).add(new THREE.Vector3(1, .75, 1.25).normalize().multiplyScalar(dist)); cam.lookAt(c);
+      tr.render(ts, cam); it.thumb = tr.domElement.toDataURL();
+      ts.remove(obj);
+    }
+  } catch (e) { console.warn('thumbnail error', e); }
+  finally { try { tr?.dispose(); tr?.forceContextLoss(); } catch (_) {} }
+}
+
+/* =========================================================
+   16. 게임 루프
+   ========================================================= */
+const clock = new THREE.Clock(); let T = 0;
+function updateHighlight() {
+  let hit = null;
+  if (playing && !anyModal()) {
+    if (controlMode === 'lock' && locked) hit = centerHit();
+    else if (controlMode === 'drag' && hasMouse && !drag) hit = mouseHit(mouseNDC);
+  }
+  if (hit && !hit.bedrock) { highlight.visible = true; highlight.position.set(hit.x + .5, hit.y + .5, hit.z + .5); }
+  else highlight.visible = false;
+  if (hit && S.mode === 'place') { ghost.visible = true; ghost.position.set(hit.x + hit.nx + .5, hit.y + hit.ny + .5, hit.z + hit.nz + .5); }
+  else ghost.visible = false;
+  highlight.material.color.set(S.mode === 'place' ? (NIGHT ? 0xffffff : 0x000000) : 0xff3333);
+}
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), .05); T += dt;
+  if (playing && !anyModal()) updatePlayer(dt);
+  else camera.position.set(PLAYER.pos.x, PLAYER.pos.y + EYE, PLAYER.pos.z), camera.rotation.set(PLAYER.pitch, PLAYER.yaw, 0);
+  for (const g of models.values()) g.userData.update?.(T, dt);
+  for (const c of clouds) { c.position.x += dt * .8; if (c.position.x > 120) c.position.x = -60; }
+  flushDirty();
+  updateHighlight();
+  if (missionsDirty) checkMissions();
+  renderer.render(scene, camera);
+}
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+/* =========================================================
+   17. 버튼 연결과 시작
+   ========================================================= */
+$('bInv').onclick = () => toggleModal('invModal');
+$('bMis').onclick = () => $('missions').classList.toggle('hidden');
+$('bUndo').onclick = undo;
+$('bNight').onclick = () => setNight(!NIGHT);
+$('bReport').onclick = () => toggleModal('reportModal');
+$('bSave').onclick = () => saveLocal(false);
+$('bHelp').onclick = () => toggleModal('helpModal');
+$('bSound').onclick = () => { S.muted = !S.muted; updateStatus(); };
+$('modeChip').onclick = toggleMode; $('flyChip').onclick = toggleFly; $('brushChip').onclick = toggleBrush;
+$('invClose').onclick = () => { closeModal('invModal'); if (controlMode === 'lock') requestLock(); };
+$('reportClose').onclick = () => closeModal('reportModal');
+$('helpClose').onclick = () => { closeModal('helpModal'); if (controlMode === 'lock') requestLock(); };
+$('switchControl').onclick = () => { controlMode = controlMode === 'lock' ? 'drag' : 'lock'; applyControlMode(); toast(controlMode === 'lock' ? '🖱️ 마인크래프트 방식: 화면을 클릭하면 마우스가 고정돼요' : '👆 쉬운 방식: 화면을 끌어서 둘러보세요'); };
+function startGame(mode) {
+  controlMode = mode; playing = true; $('startModal').classList.remove('open'); applyControlMode();
+  if (isTouch) { $('touchPad').style.display = 'block'; $('touchRight').style.display = 'flex'; }
+  if (mode === 'lock') requestLock();
+  toast(mode === 'lock' ? '🏗️ 건설 시작! 왼쪽 클릭 = 놓기, 오른쪽 클릭 = 부수기' : '🏗️ 건설 시작! 화면을 끌어서 둘러보고, 클릭해서 블록을 놓아요', 3500);
+}
+$('startLock').onclick = () => startGame('lock');
+$('startDrag').onclick = () => startGame('drag');
+$('newCityBtn').onclick = () => { newGame(); $('loadedNote').style.display = 'none'; $('newCityBtn').style.display = 'none'; toast('🆕 새 땅이 준비되었어요!'); };
+
+makeThumbs();
+if (loadLocal()) { $('loadedNote').style.display = 'block'; $('newCityBtn').style.display = 'inline-block'; }
+else newGame();
+if (isTouch) { $('startLock').style.display = 'none'; }
+renderHotbar(); updateStatus(); checkMissions();
+loop();
+
+// 테스트용 (개발자 도구에서 사용 가능)
+window.__game = { setBlock, doAction, PLAYER, S, showCard, setNight, ITEMS, world, raycast, camera, flushDirty, openModal, closeModal };
+</script>
+</body>
+</html>
